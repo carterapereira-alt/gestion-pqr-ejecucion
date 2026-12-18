@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión Operativa Multi-Proyecto — v29</title>
+  <title>Gestión Operativa Multi-Proyecto — v30</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <style>
@@ -1181,15 +1181,19 @@
       const fF = document.getElementById('fFunc').value;
 
       const filtradas = baseProyecto.filter(x => {
+        const esPendiente = (x.estado || 'COMPLETADO') !== 'COMPLETADO';
         if (fEstado && (x.estado || 'COMPLETADO') !== fEstado) return false;
-        if (fDia && fDiaHasta) {
-          const minD = fDia <= fDiaHasta ? fDia : fDiaHasta;
-          const maxD = fDia <= fDiaHasta ? fDiaHasta : fDia;
-          if (!x.fechaDia || x.fechaDia < minD || x.fechaDia > maxD) return false;
-        } else if (fDia) {
-          if (x.fechaDia !== fDia) return false;
-        } else if (fDiaHasta) {
-          if (!x.fechaDia || x.fechaDia > fDiaHasta) return false;
+        // Los casos PENDIENTES siempre se muestran aunque haya un filtro de fecha activo
+        if (!esPendiente) {
+          if (fDia && fDiaHasta) {
+            const minD = fDia <= fDiaHasta ? fDia : fDiaHasta;
+            const maxD = fDia <= fDiaHasta ? fDiaHasta : fDia;
+            if (!x.fechaDia || x.fechaDia < minD || x.fechaDia > maxD) return false;
+          } else if (fDia) {
+            if (x.fechaDia !== fDia) return false;
+          } else if (fDiaHasta) {
+            if (!x.fechaDia || x.fechaDia > fDiaHasta) return false;
+          }
         }
         if (fMot && x.motivo !== fMot) return false;
         if (fF && x.funcionario !== fF) return false;

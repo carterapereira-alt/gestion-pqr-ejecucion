@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión PQR Operativa — Consulta por Caso v27</title>
+  <title>Gestión PQR Operativa — Consulta por Caso v28</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <style>
@@ -1450,7 +1450,7 @@ ${c.observaciones}</div>` : ''}
         if (used[base] > 1) base = `${base}_${used[base]}`;
         const urlBat = escapeBatUrl(item.url);
         lines.push(`echo [${i + 1}/${f.fotosUnidad.length}] Descargando ${base}.jpg...`);
-        lines.push(`curl.exe -s -L -o "%~dp0${folderName}\\${base}.jpg" "${urlBat}"`);
+        lines.push(`curl.exe -L -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" -e "https://www.formap.co/" -o "%~dp0${folderName}\\${base}.jpg" "${urlBat}"`);
       });
 
       const batName = `Descargar_${folderName}.bat`;
@@ -1485,7 +1485,7 @@ ${c.observaciones}</div>` : ''}
           if (usedP[base] > 1) base = `${base}_${usedP[base]}`;
           const urlBat = escapeBatUrl(item.url);
           lines.push(`echo [${n}/${totalFotos}] Predio - ${base}.jpg...`);
-          lines.push(`curl.exe -s -L -o "%~dp0${caseName}\\00_Fotos_Predio\\${base}.jpg" "${urlBat}"`);
+          lines.push(`curl.exe -L -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" -e "https://www.formap.co/" -o "%~dp0${caseName}\\00_Fotos_Predio\\${base}.jpg" "${urlBat}"`);
         });
       }
 
@@ -1501,7 +1501,7 @@ ${c.observaciones}</div>` : ''}
           if (usedU[base] > 1) base = `${base}_${usedU[base]}`;
           const urlBat = escapeBatUrl(item.url);
           lines.push(`echo [${n}/${totalFotos}] ${subName} - ${base}.jpg...`);
-          lines.push(`curl.exe -s -L -o "%~dp0${caseName}\\${subName}\\${base}.jpg" "${urlBat}"`);
+          lines.push(`curl.exe -L -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" -e "https://www.formap.co/" -o "%~dp0${caseName}\\${subName}\\${base}.jpg" "${urlBat}"`);
         });
       });
 

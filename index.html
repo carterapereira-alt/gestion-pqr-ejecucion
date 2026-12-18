@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión PQR Operativa — Consulta por Caso v6</title>
+  <title>Gestión PQR Operativa — Consulta por Caso v7</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
     :root {
@@ -659,13 +659,23 @@
             contratos: new Set(),
             multiPairs: new Set(),
             fotosPredioMap: new Map(),
+            fotosTotalMap: new Map(),
             filas: []
           });
         }
         const c = mapaCasos.get(x.idCaso);
         if (x.contratoUnidad) c.contratos.add(x.contratoUnidad);
         if (x._esMulti) c.multiPairs.add(k);
-        x.fotosPredio.forEach(f => c.fotosPredioMap.set(f.url, f));
+        x.fotosPredio.forEach(f => {
+          c.fotosPredioMap.set(f.url, f);
+          c.fotosTotalMap.set(f.url, f);
+        });
+        x.fotosUnidad.forEach(f => {
+          const labelConContrato = f.label + (x.contratoUnidad ? ` (${x.contratoUnidad})` : '');
+          if (!c.fotosTotalMap.has(f.url)) {
+            c.fotosTotalMap.set(f.url, { label: labelConContrato, url: f.url });
+          }
+        });
         c.filas.push(x);
       });
 
@@ -745,7 +755,7 @@
 
       slice.forEach(c => {
         const isOpen = EXPANDIDOS.has(c.idCaso);
-        const fotosCount = c.fotosPredioMap.size;
+        const fotosCount = c.fotosTotalMap.size;
         html += `
           <tr class="caso-row" onclick="toggleCaso('${encodeURIComponent(c.idCaso)}')">
             <td><span class="caso-id">${isOpen ? '▾' : '▸'} ${c.idCaso}</span></td>
@@ -865,7 +875,7 @@ ${c.observaciones}</div>` : ''}
       const id = decodeURIComponent(idEnc);
       const c = CASOS.find(x => x.idCaso === id);
       if (!c) return;
-      abrirModalFotos(`Fotos del Caso ${id} — ${c.dirBase}`, [...c.fotosPredioMap.values()]);
+      abrirModalFotos(`Todas las Fotos del Caso ${id} — ${c.dirBase}`, [...c.fotosTotalMap.values()]);
     }
 
     function verFotosUnidad(idEnc, fIdx) {
@@ -937,7 +947,7 @@ ${c.observaciones}</div>` : ''}
         PARES_MULTIUNIDAD: c.multiPairs.size,
         RUTA: c.ruta,
         FUNCIONARIO: c.funcionario,
-        FOTOS_CASO: c.fotosPredioMap.size
+        FOTOS_CASO: c.fotosTotalMap.size
       }));
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumenCasos), 'Resumen_Casos');

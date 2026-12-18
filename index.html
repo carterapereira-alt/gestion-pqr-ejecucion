@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión PQR Operativa — Consulta por Caso v22</title>
+  <title>Gestión PQR Operativa — Consulta por Caso v23</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <style>
@@ -1296,12 +1296,35 @@ ${c.observaciones}</div>` : ''}
     }
 
     async function obtenerBlobFoto(url) {
+      // 1. Primero intenta desde IndexedDB local (funciona offline al instante)
       const localBlob = await obtenerFotoLocal(url);
       if (localBlob) return localBlob;
+
+      // 2. Intenta descarga directa desde el navegador
       try {
         const res = await fetch(url, { mode: 'cors' });
-        if (res.ok) return await res.blob();
+        if (res.ok) {
+          const b = await res.blob();
+          try { await guardarFotoLocal(url, b); } catch (_) {}
+          return b;
+        }
       } catch (e) {}
+
+      // 3. Si el servidor bloquea CORS, usa el puente de Google Apps Script (sin bloqueo)
+      if (navigator.onLine) {
+        try {
+          const res = await fetch(API_URL + '?action=obtenerFotoBase64&url=' + encodeURIComponent(url));
+          const data = await res.json();
+          if (data && data.ok && data.base64) {
+            const binStr = atob(data.base64);
+            const bytes = new Uint8Array(binStr.length);
+            for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+            const b = new Blob([bytes], { type: data.mime || 'image/jpeg' });
+            try { await guardarFotoLocal(url, b); } catch (_) {}
+            return b;
+          }
+        } catch (e) {}
+      }
       return null;
     }
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión PQR Operativa — Consulta por Caso v11</title>
+  <title>Gestión PQR Operativa — Consulta por Caso v12</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
     :root {
@@ -315,9 +315,14 @@
         <div class="kpi-sub">CONTRATO-UNIDADES únicos</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Unidades Ejecutadas (UH)</div>
+        <div class="kpi-label">Subcomponentes Ingresados</div>
         <div class="kpi-val" id="kpiUnidades">0</div>
-        <div class="kpi-sub" id="kpiMultiSub">0 casos marcados MULTIUNIDAD</div>
+        <div class="kpi-sub">Total de subcomponentes (COMPLETADO)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Multiunidades</div>
+        <div class="kpi-val" id="kpiMultiunidades" style="color: var(--multi);">0</div>
+        <div class="kpi-sub" id="kpiMultiSub">0 casos con multiunidades</div>
       </div>
     </div>
 
@@ -676,6 +681,7 @@
       const prediosUnicos = new Set();
       const contratosGlobal = new Set();
       const casosMultiGlobal = new Set();
+      let unidadesMultiGlobal = 0;
 
       filtradas.forEach(x => {
         const cKey = `${x.idCaso}||${x.contratoUnidad}`;
@@ -695,7 +701,10 @@
 
         prediosUnicos.add(x.dirBase);
         if (x.contratoUnidad) contratosGlobal.add(x.contratoUnidad);
-        if (x._esMulti) casosMultiGlobal.add(x.idCaso);
+        if (x._esMulti) {
+          casosMultiGlobal.add(x.idCaso);
+          unidadesMultiGlobal++;
+        }
 
         if (!mapaCasos.has(x.idCaso)) {
           mapaCasos.set(x.idCaso, {
@@ -767,7 +776,8 @@
       document.getElementById('kpiPredios').textContent = prediosUnicos.size.toLocaleString('es-CO');
       document.getElementById('kpiContratos').textContent = contratosGlobal.size.toLocaleString('es-CO');
       document.getElementById('kpiUnidades').textContent = filtradas.length.toLocaleString('es-CO');
-      document.getElementById('kpiMultiSub').textContent = `${casosMultiGlobal.size.toLocaleString('es-CO')} casos marcados MULTIUNIDAD`;
+      document.getElementById('kpiMultiunidades').textContent = unidadesMultiGlobal.toLocaleString('es-CO');
+      document.getElementById('kpiMultiSub').textContent = `${casosMultiGlobal.size.toLocaleString('es-CO')} casos con multiunidades`;
 
       if (totalArchivo !== null) {
         ULTIMO_RESUMEN = {
@@ -848,7 +858,7 @@
             <td>${c.contratoCaso || '-'}</td>
             <td><span class="badge badge-green">${c.contratos.size}</span></td>
             <td><strong>${c.filas.length}</strong> UH</td>
-            <td>${c.multiPairs.size > 0 ? `<span class="badge badge-multi">MULTIUNIDAD</span>` : '<span class="badge badge-green">CONTRATO</span>'}</td>
+            <td>${c.multiPairs.size > 0 ? `<span class="badge badge-multi">MULTIUNIDAD (${c.multiPairs.size})</span>` : '<span class="badge badge-green">CONTRATO</span>'}</td>
             <td>
               <div>${c.ruta || '-'}</div>
               <div class="meta">${c.funcionario || '-'}</div>
@@ -1036,6 +1046,7 @@ ${c.observaciones}</div>` : ''}
         MOTIVO: c.motivo,
         UNIDADES_UH: c.filas.length,
         TIPO_MARCADOR: c.multiPairs.size > 0 ? 'MULTIUNIDAD' : 'CONTRATO',
+        CANT_MULTIUNIDADES: c.multiPairs.size,
         RUTA: c.ruta,
         FUNCIONARIO: c.funcionario,
         FOTOS_CASO: c.fotosTotalMap.size

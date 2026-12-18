@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión PQR Operativa — Consulta por Caso v16</title>
+  <title>Gestión PQR Operativa — Consulta por Caso v17</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <style>
@@ -121,7 +121,7 @@
       border-radius: 12px;
       padding: 14px;
       display: grid;
-      grid-template-columns: 1.9fr 1fr 1.15fr 1fr 0.95fr 1.1fr auto;
+      grid-template-columns: 2.2fr 1.2fr 1.2fr auto;
       gap: 8px;
       margin-bottom: 16px;
       align-items: center;
@@ -310,7 +310,7 @@
         <div class="kpi-sub">ID CASO únicos (COMPLETADO)</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Predios / Casas</div>
+        <div class="kpi-label">Predios terrenos</div>
         <div class="kpi-val" id="kpiPredios">0</div>
         <div class="kpi-sub">normalizarDireccionBasePredio()</div>
       </div>
@@ -345,12 +345,6 @@
       <input type="text" id="qSearch" class="input" placeholder="Buscar por ID CASO, contrato, dirección, barrio o medidor..." />
       <select id="fFunc"><option value="">Todos los Gestores</option></select>
       <select id="fMotivo"><option value="">Todos los Motivos</option></select>
-      <select id="fTrabajo"><option value="">Todos los Trabajos</option></select>
-      <select id="fRuta"><option value="">Todas las Rutas</option></select>
-      <select id="fOrdenFecha">
-        <option value="asc" selected>Orden ejecución: Antigua → Reciente</option>
-        <option value="desc">Orden ejecución: Reciente → Antigua</option>
-      </select>
       <button class="btn" id="btnSoloMulti">Solo Multiunidades</button>
     </div>
 
@@ -783,8 +777,6 @@
         sel.innerHTML = `<option value="">${label}</option>` + vals.map(v => `<option value="${v}">${v}</option>`).join('');
       };
       fill('fMotivo', 'motivo', 'Todos los Motivos');
-      fill('fTrabajo', 'trabajo', 'Todos los Trabajos');
-      fill('fRuta', 'ruta', 'Todas las Rutas');
       fill('fFunc', 'funcionario', 'Todos los Gestores');
     }
 
@@ -793,10 +785,10 @@
       const fDia = document.getElementById('fDia').value;
       const fDiaHasta = document.getElementById('fDiaHasta').value;
       const fMot = document.getElementById('fMotivo').value;
-      const fT = document.getElementById('fTrabajo').value;
-      const fR = document.getElementById('fRuta').value;
+      const fT = '';
+      const fR = '';
       const fF = document.getElementById('fFunc').value;
-      const fOrden = document.getElementById('fOrdenFecha').value;
+      const fOrden = 'asc';
 
       const filtradas = ALL_ROWS.filter(x => {
         if (fDia && fDiaHasta) {
@@ -1207,10 +1199,7 @@ ${c.observaciones}</div>` : ''}
 
     document.getElementById('fDia').addEventListener('change', () => { actualizarBotonesFecha(); recalcularYRenderizar(); });
     document.getElementById('fDiaHasta').addEventListener('change', () => { actualizarBotonesFecha(); recalcularYRenderizar(); });
-    document.getElementById('fOrdenFecha').addEventListener('change', () => recalcularYRenderizar());
     document.getElementById('fMotivo').addEventListener('change', () => recalcularYRenderizar());
-    document.getElementById('fTrabajo').addEventListener('change', () => recalcularYRenderizar());
-    document.getElementById('fRuta').addEventListener('change', () => recalcularYRenderizar());
     document.getElementById('fFunc').addEventListener('change', () => recalcularYRenderizar());
     document.getElementById('btnSoloMulti').addEventListener('click', (e) => {
       SOLO_MULTI = !SOLO_MULTI;

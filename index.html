@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión PQR Operativa — Consulta por Caso v17</title>
+  <title>Gestión PQR Operativa — Consulta por Caso v19</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <style>
@@ -505,6 +505,35 @@
 
 
 
+
+    function extraerNumeroPiso(val) {
+      if (val === null || val === undefined) return Number.MAX_SAFE_INTEGER;
+      const s = String(val).trim().toUpperCase();
+      if (!s || s === '-') return Number.MAX_SAFE_INTEGER;
+      if (/SOTANO|SÓTANO|SUBSOLO/i.test(s)) return -1;
+      if (/SEMISOTANO|SEMISÓTANO/i.test(s)) return -0.5;
+      if (/PLANTA\s*BAJA|PB|LOCAL/i.test(s)) return 0;
+      const m = s.match(/-?\d+(\.\d+)?/);
+      if (m) return parseFloat(m[0]);
+      return Number.MAX_SAFE_INTEGER - 1;
+    }
+
+    function ordenarSubcomponentesPorPiso(filas) {
+      return [...filas].sort((a, b) => {
+        const pa = extraerNumeroPiso(a.piso);
+        const pb = extraerNumeroPiso(b.piso);
+        if (pa !== pb) return pa - pb;
+        const psa = String(a.piso || '').localeCompare(String(b.piso || ''), 'es', { numeric: true });
+        if (psa !== 0) return psa;
+        const posa = extraerNumeroPiso(a.posicion);
+        const posb = extraerNumeroPiso(b.posicion);
+        if (posa !== posb) return posa - posb;
+        const ppos = String(a.posicion || '').localeCompare(String(b.posicion || ''), 'es', { numeric: true });
+        if (ppos !== 0) return ppos;
+        return String(a.idSubcomponente || '').localeCompare(String(b.idSubcomponente || ''), 'es', { numeric: true });
+      });
+    }
+
     function formatearDuracion(ms) {
       if (!ms || ms < 0) return '0 min';
       const totalMin = Math.round(ms / 60000);
@@ -588,14 +617,15 @@
     }
 
     function generarClaveUnica(row) {
-      // Clave única para evitar duplicados aunque se suba el mismo Excel varias veces
+      // Clave base detallada para no colapsar subcomponentes distintos de un mismo caso
       const idCaso = String(row.idCaso || 'SIN_CASO').trim().toUpperCase();
       const idSub = String(row.idSubcomponente || '').trim().toUpperCase();
       const cont = String(row.contratoUnidad || '').trim().toUpperCase();
+      const piso = String(row.piso || '').trim().toUpperCase();
+      const pos = String(row.posicion || '').trim().toUpperCase();
       const med = String(row.serialMedidor || row.medidor || '').trim().toUpperCase();
       const fecha = String(row.fechaDia || '').trim();
-      if (idSub) return `${idCaso}||SUB:${idSub}`;
-      return `${idCaso}||C:${cont}||M:${med}||F:${fecha}`;
+      return `${idCaso}||SUB:${idSub}||C:${cont}||P:${piso}||POS:${pos}||M:${med}||F:${fecha}`;
     }
 
     async function cargarBaseLocal() {
@@ -740,12 +770,15 @@
       }
 
       const mapaExistentes = new Map(ALL_ROWS.map(x => [x._uid || generarClaveUnica(x), x]));
+      const ocurrenciasEnArchivo = {};
       let nuevosCount = 0;
       let duplicadosCount = 0;
       const nuevosParaGuardar = [];
 
       parsed.forEach(row => {
-        row._uid = generarClaveUnica(row);
+        const baseKey = generarClaveUnica(row);
+        ocurrenciasEnArchivo[baseKey] = (ocurrenciasEnArchivo[baseKey] || 0) + 1;
+        row._uid = `${baseKey}||OCC:${ocurrenciasEnArchivo[baseKey]}`;
         if (mapaExistentes.has(row._uid)) {
           duplicadosCount++;
         } else {
@@ -899,6 +932,7 @@
       });
 
       CASOS = [...mapaCasos.values()];
+      CASOS.forEach(c => { c.filas = ordenarSubcomponentesPorPiso(c.filas); });
       if (SOLO_MULTI) CASOS = CASOS.filter(c => c.multiPairs.size > 0);
       // Primero ordenamos cronológicamente para calcular el tiempo consecutivo de caso a caso
       CASOS.sort((a, b) => (a.fechaTs || 0) - (b.fechaTs || 0));

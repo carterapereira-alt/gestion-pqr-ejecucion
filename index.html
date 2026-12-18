@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión PQR Operativa — Consulta por Caso v10</title>
+  <title>Gestión PQR Operativa — Consulta por Caso v11</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
     :root {
@@ -453,25 +453,36 @@
       return s;
     }
 
+    function aplicarAmPm(hh, ampmStr) {
+      let h = Number(hh);
+      if (!ampmStr) return h;
+      const ap = ampmStr.toUpperCase().replace(/[^AP]/g, '');
+      if (ap === 'P' && h < 12) h += 12;
+      if (ap === 'A' && h === 12) h = 0;
+      return h;
+    }
+
     function parseFechaInfo(rawVal) {
       const texto = formatearFechaExcel(rawVal);
       if (!texto || texto === '-') return { texto: '-', dia: '', ts: 0 };
 
-      // Formato ISO: YYYY-MM-DD HH:mm:ss (o con T)
-      let m = texto.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+      // Formato ISO: YYYY-MM-DD HH:mm:ss (AM/PM opcional)
+      let m = texto.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(A\.?\s*M\.?|P\.?\s*M\.?))?)?/i);
       if (m) {
-        const [, y, mo, d, hh = '00', mm = '00', ss = '00'] = m;
-        const ts = new Date(Number(y), Number(mo) - 1, Number(d), Number(hh), Number(mm), Number(ss)).getTime();
+        const [, y, mo, d, hh = '00', mm = '00', ss = '00', ampm = ''] = m;
+        const h24 = aplicarAmPm(hh, ampm);
+        const ts = new Date(Number(y), Number(mo) - 1, Number(d), h24, Number(mm), Number(ss)).getTime();
         return { texto, dia: `${y}-${mo}-${d}`, ts };
       }
 
-      // Formato DD/MM/YYYY HH:mm:ss (o DD-MM-YYYY)
-      m = texto.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+      // Formato DD/MM/YYYY HH:mm:ss (AM/PM opcional) o DD-MM-YYYY
+      m = texto.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(A\.?\s*M\.?|P\.?\s*M\.?))?)?/i);
       if (m) {
-        let [, d, mo, y, hh = '00', mm = '00', ss = '00'] = m;
+        const [, d, mo, y, hh = '00', mm = '00', ss = '00', ampm = ''] = m;
         const pad = n => String(n).padStart(2, '0');
         const dd = pad(d), mmo = pad(mo);
-        const ts = new Date(Number(y), Number(mo) - 1, Number(d), Number(hh), Number(mm), Number(ss)).getTime();
+        const h24 = aplicarAmPm(hh, ampm);
+        const ts = new Date(Number(y), Number(mo) - 1, Number(d), h24, Number(mm), Number(ss)).getTime();
         return { texto, dia: `${y}-${mmo}-${dd}`, ts };
       }
 

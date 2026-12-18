@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gestión PQR Operativa — Reporte de Ejecución v2</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --surface: #111a2e;
+      --surface-2: #17233d;
+      --border: #243456;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --primary: #38bdf8;
+      --primary-dark: #0284c7;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --multi: #a855f7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      background: linear-gradient(135deg, #0f172a 0%, #172554 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 18px 24px;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    .header-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+    .subtitle { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 9px 14px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: 0.15s ease;
+    }
+    .btn:hover { background: #213254; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--primary-dark); border-color: #0369a1; color: #fff; }
+    .btn-primary:hover { background: #0369a1; }
+    .btn-success { background: #15803d; border-color: #166534; color: #fff; }
+    .btn-success:hover { background: #166534; }
+    .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+    input[type="file"] { display: none; }
+
+    main { max-width: 1440px; margin: 20px auto; padding: 0 20px 40px; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-val { font-size: 28px; font-weight: 800; margin-top: 4px; color: #fff; }
+    .kpi-sub { font-size: 11.5px; color: var(--primary); margin-top: 4px; }
+
+    .filters {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: grid;
+      grid-template-columns: 2fr repeat(3, 1fr) auto;
+      gap: 10px;
+      margin-bottom: 16px;
+      align-items: center;
+    }
+    @media (max-width: 900px) {
+      .filters { grid-template-columns: 1fr 1fr; }
+    }
+    .input, select {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 11px;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+    .input:focus, select:focus { outline: none; border-color: var(--primary); }
+
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead th {
+      text-align: left;
+      background: #0f172a;
+      color: var(--muted);
+      font-weight: 600;
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    tbody tr.predio-row {
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+    tbody tr.predio-row:hover { background: rgba(56, 189, 248, 0.06); }
+    tbody td { padding: 11px 12px; vertical-align: middle; }
+    .dir-base { font-weight: 700; color: #fff; }
+    .dir-meta { font-size: 11.5px; color: var(--muted); }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .badge-blue { background: rgba(56,189,248,0.16); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35); }
+    .badge-green { background: rgba(34,197,94,0.16); color: #86efac; border: 1px solid rgba(34,197,94,0.35); }
+    .badge-multi { background: rgba(168,85,247,0.2); color: #e9d5ff; border: 1px solid rgba(168,85,247,0.45); }
+
+    tr.detail-row { background: #0d1628; border-bottom: 1px solid var(--border); }
+    .detail-box { padding: 14px 18px; }
+    .sub-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+    .sub-table th { background: #16223b; color: #cbd5e1; padding: 7px 9px; border: 1px solid var(--border); }
+    .sub-table td { padding: 7px 9px; border: 1px solid var(--border); vertical-align: top; }
+
+    .empty {
+      text-align: center;
+      padding: 56px 20px;
+      color: var(--muted);
+    }
+    .empty h3 { color: var(--text); margin-bottom: 8px; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.86);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 20px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      width: min(980px, 100%);
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-header {
+      padding: 14px 18px;
+      background: #0f172a;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .modal-body {
+      padding: 18px;
+      overflow-y: auto;
+    }
+    .photo-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+      gap: 12px;
+    }
+    .photo-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .photo-card img {
+      width: 100%;
+      height: 155px;
+      object-fit: cover;
+      cursor: zoom-in;
+      background: #020617;
+    }
+    .photo-card .photo-info {
+      padding: 8px 10px;
+      font-size: 11.5px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+    .photo-card a { color: var(--primary); text-decoration: none; font-weight: 600; }
+    .photo-card a:hover { text-decoration: underline; }
+    .status-bar {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div>
+        <h1>Gestión PQR Operativa — Reporte de Ejecución</h1>
+        <p class="subtitle">Solo COMPLETADO · Agrupación estricta por Dirección Base · Conectado a Google Sheets</p>
+      </div>
+      <div class="actions">
+        <span class="badge badge-blue" id="apiBadge">Verificando conexión...</span>
+        <label class="btn btn-primary" for="excelInput">Subir Excel (.xlsx)</label>
+        <input type="file" id="excelInput" accept=".xlsx,.xls" />
+        <button class="btn" id="btnSync" disabled>Registrar carga en Sheets</button>
+        <button class="btn btn-success" id="btnExport" disabled>Exportar Resumen</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">Casas / Predios Ejecutados</div>
+        <div class="kpi-val" id="kpiPredios">0</div>
+        <div class="kpi-sub">Clave: normalizarDireccionBasePredio()</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Casos Ejecutados</div>
+        <div class="kpi-val" id="kpiCasos">0</div>
+        <div class="kpi-sub">ID CASO únicos (COMPLETADO)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Contratos Ejecutados</div>
+        <div class="kpi-val" id="kpiContratos">0</div>
+        <div class="kpi-sub">CONTRATO-UNIDADES únicos</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Unidades Ejecutadas (UH)</div>
+        <div class="kpi-val" id="kpiUnidades">0</div>
+        <div class="kpi-sub" id="kpiMultiSub">0 pares MULTIUNIDAD</div>
+      </div>
+    </div>
+
+    <div class="filters">
+      <input type="text" id="qSearch" class="input" placeholder="Buscar por dirección, contrato, ID caso, barrio o medidor..." />
+      <select id="fTrabajo"><option value="">Todos los Trabajos</option></select>
+      <select id="fRuta"><option value="">Todas las Rutas</option></select>
+      <select id="fFunc"><option value="">Todos los Funcionarios</option></select>
+      <button class="btn" id="btnSoloMulti">Solo Multiunidades</button>
+    </div>
+
+    <div class="status-bar">
+      <span id="statusBar">Esperando archivo Excel consolidado...</span>
+      <span id="syncStatus"></span>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Predio / Dirección Base</th>
+            <th>Barrio</th>
+            <th>Casos</th>
+            <th>Contratos</th>
+            <th>Unidades (UH)</th>
+            <th>Multiunidades</th>
+            <th>Fotos</th>
+          </tr>
+        </thead>
+        <tbody id="tbodyPredios">
+          <tr>
+            <td colspan="7" class="empty">
+              <h3>Aún no has cargado un archivo Excel</h3>
+              <p>Haz clic en <strong>Subir Excel (.xlsx)</strong> y selecciona tu archivo <em>Informe Consolidado PQR y Unidades</em>.<br>
+              El sistema leerá los hipervínculos reales de las fotos de Formap automáticamente.</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+
+  <div class="modal-backdrop" id="photoModal">
+    <div class="modal">
+      <div class="modal-header">
+        <strong id="photoModalTitle">Evidencias Fotográficas</strong>
+        <button class="btn btn-sm" onclick="cerrarModal()">Cerrar</button>
+      </div>
+      <div class="modal-body">
+        <div class="photo-grid" id="photoGrid"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // URL de tu Aplicación Web de Google Apps Script
+    const API_URL = "https://script.google.com/macros/s/AKfycbwUMSEb6zEtGk0nWyD1WRSqfGsNEY39EBNZmbo6TWyUdcYswb1UtqF9ylSJaK8Bc0pX/exec";
+
+    // Verificar estado de la conexión al cargar
+    async function verificarConexion() {
+      const badge = document.getElementById('apiBadge');
+      try {
+        const res = await fetch(API_URL + '?action=status');
+        const data = await res.json();
+        if (data && data.ok) {
+          badge.textContent = 'Sheets Conectado';
+          badge.className = 'badge badge-green';
+        } else {
+          badge.textContent = 'Sheets Sin respuesta';
+        }
+      } catch (e) {
+        badge.textContent = 'Modo Local';
+      }
+    }
+    verificarConexion();
+
+    // =========================================================================
+    // REGLA 1: Normalización estricta de Dirección Base (VÍA + N1 + N2 + PLACA)
+    // =========================================================================
+    function normalizarDireccionBasePredio(dirRaw) {
+      if (!dirRaw) return 'SIN DIRECCION';
+      let s = String(dirRaw).toUpperCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[#.,;:|/\\]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      s = s.replace(/\b(APTO|APARTAMENTO|PISO|LOCAL|LOC|INT|INTERIOR|TORRE|TR|BLOQUE|BLQ|MZ|MANZANA|LT|LOTE|OF|OFICINA|BOD|BODEGA|CONJ|CONJUNTO|CS|CASA|UNID|UNIDAD)\b.*$/i, '').trim();
+
+      s = s.replace(/\bCALLE\b/g, 'CL')
+           .replace(/\bCARRERA\b/g, 'CR')
+           .replace(/\bCRA\b/g, 'CR')
+           .replace(/\bAVENIDA\b/g, 'AV')
+           .replace(/\bDIAGONAL\b/g, 'DG')
+           .replace(/\bTRANSVERSAL\b/g, 'TV')
+           .replace(/\bNO\b|\bNRO\b|\bNUM\b/g, '')
+           .replace(/-/g, ' ')
+           .replace(/\s+/g, ' ')
+           .trim();
+
+      const tokens = s.split(' ').filter(Boolean);
+      if (tokens.length >= 4) {
+        return tokens.slice(0, 4).join(' ');
+      }
+      return s || 'SIN DIRECCION';
+    }
+
+    // Regla 2: esquineros deshabilitado permanentemente
+    function buscarContratosEsquineros() { return []; }
+
+    let ALL_ROWS = [];
+    let PREDIOS = [];
+    let SOLO_MULTI = false;
+    let EXPANDIDOS = new Set();
+    let ULTIMO_RESUMEN = null;
+    let ULTIMO_ARCHIVO = '';
+
+    document.getElementById('excelInput').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      ULTIMO_ARCHIVO = file.name;
+      document.getElementById('statusBar').textContent = `Leyendo ${file.name} (incluyendo hipervínculos de fotos)...`;
+      document.getElementById('syncStatus').textContent = '';
+
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array', cellStyles: true });
+      const wsName = wb.SheetNames[0];
+      const ws = wb.Sheets[wsName];
+      const range = XLSX.utils.decode_range(ws['!ref']);
+
+      const headers = [];
+      for (let c = range.s.c; c <= range.e.c; c++) {
+        const cell = ws[XLSX.utils.encode_cell({ r: range.s.r, c })];
+        const raw = cell ? String(cell.v ?? '').trim() : `COL_${c}`;
+        let name = raw;
+        let idx = 1;
+        while (headers.includes(name)) { name = `${raw}_${idx++}`; }
+        headers.push(name);
+      }
+
+      const fotoPredioHeaders = headers.filter(h =>
+        /FOTO FACHADA|FOTO PANORAMICA|FOTO NOMENCLATURA|FOTO RCD|FIRMA DEL CLIENTE/i.test(h)
+      );
+      const fotoUnidadHeaders = headers.filter(h =>
+        /FOTO MEDIDOR|FOTO UNIDAD/i.test(h)
+      );
+
+      const getVal = (r, colName) => {
+        const c = headers.indexOf(colName);
+        if (c < 0) return '';
+        const cell = ws[XLSX.utils.encode_cell({ r, c })];
+        return cell ? String(cell.v ?? '').trim() : '';
+      };
+
+      const getLink = (r, colName) => {
+        const c = headers.indexOf(colName);
+        if (c < 0) return '';
+        const cell = ws[XLSX.utils.encode_cell({ r, c })];
+        if (!cell) return '';
+        if (cell.l && cell.l.Target) return cell.l.Target;
+        const v = String(cell.v ?? '').trim();
+        return /^https?:\/\//i.test(v) ? v : '';
+      };
+
+      const parsed = [];
+      let totalFilas = 0;
+
+      for (let r = range.s.r + 1; r <= range.e.r; r++) {
+        totalFilas++;
+        const estadoEquipo = getVal(r, 'ESTADO EQUIPO PRINCIPAL').toUpperCase();
+        if (estadoEquipo !== 'COMPLETADO') continue;
+
+        const dirOrig = getVal(r, 'DIRECCIÓN') || getVal(r, 'DIRECCION');
+        const dirBase = normalizarDireccionBasePredio(dirOrig);
+        const fotosPredio = [];
+        fotoPredioHeaders.forEach(h => {
+          const url = getLink(r, h);
+          if (url) fotosPredio.push({ label: h, url });
+        });
+        const fotosUnidad = [];
+        fotoUnidadHeaders.forEach(h => {
+          const url = getLink(r, h);
+          if (url) fotosUnidad.push({ label: h, url });
+        });
+
+        parsed.push({
+          idCaso: getVal(r, 'ID CASO'),
+          idSubcomponente: getVal(r, 'ID SUBCOMPONENTE'),
+          contratoCaso: getVal(r, 'CONTRATO-CASO'),
+          contratoUnidad: (getVal(r, 'CONTRATO-UNIDADES') || getVal(r, 'CONTRATO-CASO')).toUpperCase(),
+          piso: getVal(r, 'PISO'),
+          posicion: getVal(r, 'POSICIÓN') || getVal(r, 'POSICION'),
+          dirOrig,
+          dirBase,
+          barrio: getVal(r, 'BARRIO'),
+          comuna: getVal(r, 'COMUNA'),
+          zona: getVal(r, 'ZONA'),
+          medidor: getVal(r, 'MEDIDOR'),
+          serialMedidor: getVal(r, 'SERIAL MEDIDOR'),
+          estadoUnidad: getVal(r, 'ESTADO UNIDAD'),
+          actividad: getVal(r, 'ACTIVIDAD ECONÓMICA') || getVal(r, 'ACTIVIDAD ECONOMICA'),
+          subactividad: getVal(r, 'SUBACTIVIDAD ECONÓMICA') || getVal(r, 'SUBACTIVIDAD ECONOMICA'),
+          observaciones: getVal(r, 'OBSERVACIONES'),
+          trabajo: getVal(r, 'TRABAJO'),
+          ruta: getVal(r, 'RUTA'),
+          funcionario: getVal(r, 'NOMBRE FUNCIONARIO'),
+          lat: getVal(r, 'LATITUD PADRE'),
+          lng: getVal(r, 'LONGITUD PADRE'),
+          fotosPredio,
+          fotosUnidad
+        });
+      }
+
+      ALL_ROWS = parsed;
+      poblarFiltros();
+      recalcularYRenderizar(totalFilas);
+      document.getElementById('btnExport').disabled = ALL_ROWS.length === 0;
+      document.getElementById('btnSync').disabled = ALL_ROWS.length === 0;
+    });
+
+    function poblarFiltros() {
+      const fill = (id, key, label) => {
+        const sel = document.getElementById(id);
+        const vals = [...new Set(ALL_ROWS.map(x => x[key]).filter(Boolean))].sort();
+        sel.innerHTML = `<option value="">${label}</option>` + vals.map(v => `<option value="${v}">${v}</option>`).join('');
+      };
+      fill('fTrabajo', 'trabajo', 'Todos los Trabajos');
+      fill('fRuta', 'ruta', 'Todas las Rutas');
+      fill('fFunc', 'funcionario', 'Todos los Funcionarios');
+    }
+
+    function recalcularYRenderizar(totalArchivo = null) {
+      const q = document.getElementById('qSearch').value.trim().toUpperCase();
+      const fT = document.getElementById('fTrabajo').value;
+      const fR = document.getElementById('fRuta').value;
+      const fF = document.getElementById('fFunc').value;
+
+      const filtradas = ALL_ROWS.filter(x => {
+        if (fT && x.trabajo !== fT) return false;
+        if (fR && x.ruta !== fR) return false;
+        if (fF && x.funcionario !== fF) return false;
+        if (q) {
+          const blob = `${x.dirBase} ${x.dirOrig} ${x.barrio} ${x.idCaso} ${x.contratoUnidad} ${x.medidor}`.toUpperCase();
+          if (!blob.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const pairCount = {};
+      filtradas.forEach(x => {
+        const k = `${x.idCaso}||${x.contratoUnidad}`;
+        pairCount[k] = (pairCount[k] || 0) + 1;
+      });
+
+      const mapaPredios = new Map();
+      const casosUnicos = new Set();
+      const contratosUnicosGlobal = new Set();
+      const paresMultiGlobal = new Set();
+
+      filtradas.forEach(x => {
+        const k = `${x.idCaso}||${x.contratoUnidad}`;
+        const rep = pairCount[k] || 1;
+        x._rep = rep;
+        x._esMulti = rep >= 2;
+
+        if (x.idCaso) casosUnicos.add(x.idCaso);
+        if (x.contratoUnidad) contratosUnicosGlobal.add(x.contratoUnidad);
+        if (x._esMulti) paresMultiGlobal.add(k);
+
+        if (!mapaPredios.has(x.dirBase)) {
+          mapaPredios.set(x.dirBase, {
+            dirBase: x.dirBase,
+            barrio: x.barrio,
+            lat: x.lat,
+            lng: x.lng,
+            casos: new Set(),
+            contratos: new Set(),
+            multiPairs: new Set(),
+            fotosPredioMap: new Map(),
+            filas: []
+          });
+        }
+        const p = mapaPredios.get(x.dirBase);
+        if (x.idCaso) p.casos.add(x.idCaso);
+        if (x.contratoUnidad) p.contratos.add(x.contratoUnidad);
+        if (x._esMulti) p.multiPairs.add(k);
+        x.fotosPredio.forEach(f => p.fotosPredioMap.set(f.url, f));
+        p.filas.push(x);
+      });
+
+      PREDIOS = [...mapaPredios.values()];
+      if (SOLO_MULTI) PREDIOS = PREDIOS.filter(p => p.multiPairs.size > 0);
+      PREDIOS.sort((a, b) => b.filas.length - a.filas.length);
+
+      document.getElementById('kpiPredios').textContent = PREDIOS.length.toLocaleString('es-CO');
+      document.getElementById('kpiCasos').textContent = casosUnicos.size.toLocaleString('es-CO');
+      document.getElementById('kpiContratos').textContent = contratosUnicosGlobal.size.toLocaleString('es-CO');
+      document.getElementById('kpiUnidades').textContent = filtradas.length.toLocaleString('es-CO');
+      document.getElementById('kpiMultiSub').textContent = `${paresMultiGlobal.size.toLocaleString('es-CO')} pares MULTIUNIDAD`;
+
+      if (totalArchivo !== null) {
+        ULTIMO_RESUMEN = {
+          filasTotales: totalArchivo,
+          filasCompletadas: ALL_ROWS.length,
+          prediosUnicos: mapaPredios.size,
+          casosUnicos: casosUnicos.size,
+          contratosUnicos: contratosUnicosGlobal.size,
+          unidadesUH: filtradas.length,
+          paresMultiunidad: paresMultiGlobal.size
+        };
+      }
+
+      const msgTotal = totalArchivo !== null ? ` de ${totalArchivo.toLocaleString('es-CO')} filas totales` : '';
+      document.getElementById('statusBar').textContent =
+        `Mostrando ${filtradas.length.toLocaleString('es-CO')} unidades COMPLETADAS${msgTotal} en ${PREDIOS.length.toLocaleString('es-CO')} predios.`;
+
+      renderTabla();
+    }
+
+    // Registrar carga en Google Sheets (pestaña Cargas)
+    document.getElementById('btnSync').addEventListener('click', async () => {
+      if (!ULTIMO_RESUMEN) return;
+      const btn = document.getElementById('btnSync');
+      const syncStatus = document.getElementById('syncStatus');
+      btn.disabled = true;
+      syncStatus.textContent = 'Enviando resumen a Google Sheets...';
+
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'guardarCarga',
+            archivo: ULTIMO_ARCHIVO,
+            resumen: ULTIMO_RESUMEN,
+            usuario: 'Web'
+          })
+        });
+        const data = await res.json();
+        if (data && data.ok) {
+          syncStatus.innerHTML = `<span class="badge badge-green">Guardado en Cargas ✓</span>`;
+        } else {
+          syncStatus.textContent = 'Error: ' + (data.error || 'No se pudo guardar');
+          btn.disabled = false;
+        }
+      } catch (err) {
+        syncStatus.textContent = 'Error de red al guardar en Sheets.';
+        btn.disabled = false;
+      }
+    });
+
+    function renderTabla() {
+      const tbody = document.getElementById('tbodyPredios');
+      if (PREDIOS.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="empty">No hay registros que coincidan con los filtros actuales.</td></tr>`;
+        return;
+      }
+
+      const maxRender = 250;
+      const slice = PREDIOS.slice(0, maxRender);
+      let html = '';
+
+      slice.forEach((p) => {
+        const isOpen = EXPANDIDOS.has(p.dirBase);
+        const fotosPredioCount = p.fotosPredioMap.size;
+        html += `
+          <tr class="predio-row" onclick="togglePredio('${encodeURIComponent(p.dirBase)}')">
+            <td>
+              <div class="dir-base">${isOpen ? '▾' : '▸'} ${p.dirBase}</div>
+              <div class="dir-meta">${p.filas[0]?.dirOrig || ''}</div>
+            </td>
+            <td>${p.barrio || '-'}</td>
+            <td><span class="badge badge-blue">${p.casos.size}</span></td>
+            <td><span class="badge badge-green">${p.contratos.size}</span></td>
+            <td><strong>${p.filas.length}</strong> UH</td>
+            <td>${p.multiPairs.size > 0 ? `<span class="badge badge-multi">MULTI (${p.multiPairs.size})</span>` : '-'}</td>
+            <td onclick="event.stopPropagation()">
+              ${fotosPredioCount > 0 ? `<button class="btn btn-sm" onclick="verFotosPredio('${encodeURIComponent(p.dirBase)}')">Ver (${fotosPredioCount})</button>` : '<span class="dir-meta">Sin fotos</span>'}
+            </td>
+          </tr>
+        `;
+
+        if (isOpen) {
+          const mapsBtn = (p.lat && p.lng)
+            ? `<a class="btn btn-sm" target="_blank" href="https://www.google.com/maps?q=${p.lat},${p.lng}">Abrir mapa</a>`
+            : '';
+          html += `
+            <tr class="detail-row">
+              <td colspan="7">
+                <div class="detail-box">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <strong>Subcomponentes / Unidades ejecutadas (${p.filas.length})</strong>
+                    <div>${mapsBtn}</div>
+                  </div>
+                  <table class="sub-table">
+                    <thead>
+                      <tr>
+                        <th>ID Caso</th>
+                        <th>Subcomp.</th>
+                        <th>Piso/Pos</th>
+                        <th>Contrato Unidad</th>
+                        <th>Tipo</th>
+                        <th>Medidor</th>
+                        <th>Actividad / Subactividad</th>
+                        <th>Estado Unidad</th>
+                        <th>Fotos Unidad</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${p.filas.map((f, fIdx) => `
+                        <tr>
+                          <td>${f.idCaso}</td>
+                          <td>${f.idSubcomponente || '-'}</td>
+                          <td>${f.piso || '-'} / ${f.posicion || '-'}</td>
+                          <td><strong>${f.contratoUnidad}</strong></td>
+                          <td>${f._esMulti ? `<span class="badge badge-multi">MULTIUNIDAD (x${f._rep})</span>` : '<span class="badge badge-green">Individual</span>'}</td>
+                          <td>${f.serialMedidor || f.medidor || '-'}</td>
+                          <td>${f.actividad || '-'}${f.subactividad ? ' — ' + f.subactividad : ''}</td>
+                          <td>${f.estadoUnidad || '-'}</td>
+                          <td>
+                            ${f.fotosUnidad.length > 0
+                              ? `<button class="btn btn-sm" onclick="verFotosUnidad('${encodeURIComponent(p.dirBase)}', ${fIdx})">Ver (${f.fotosUnidad.length})</button>`
+                              : '<span class="dir-meta">-</span>'}
+                          </td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </td>
+            </tr>
+          `;
+        }
+      });
+
+      if (PREDIOS.length > maxRender) {
+        html += `<tr><td colspan="7" class="dir-meta" style="text-align:center;padding:12px;">Mostrando los primeros ${maxRender} de ${PREDIOS.length} predios. Usa el buscador o filtros para acotar.</td></tr>`;
+      }
+      tbody.innerHTML = html;
+    }
+
+    function togglePredio(dirEnc) {
+      const dir = decodeURIComponent(dirEnc);
+      if (EXPANDIDOS.has(dir)) EXPANDIDOS.delete(dir);
+      else EXPANDIDOS.add(dir);
+      renderTabla();
+    }
+
+    function abrirModalFotos(titulo, listaFotos) {
+      document.getElementById('photoModalTitle').textContent = `${titulo} (${listaFotos.length} fotos)`;
+      const grid = document.getElementById('photoGrid');
+      if (!listaFotos.length) {
+        grid.innerHTML = '<p class="dir-meta">No hay fotos con hipervínculo para mostrar.</p>';
+      } else {
+        grid.innerHTML = listaFotos.map(f => `
+          <div class="photo-card">
+            <img src="${f.url}" alt="${f.label}" loading="lazy" onclick="window.open('${f.url}','_blank')" />
+            <div class="photo-info">
+              <span>${f.label}</span>
+              <a href="${f.url}" target="_blank">Abrir ↗</a>
+            </div>
+          </div>
+        `).join('');
+      }
+      document.getElementById('photoModal').classList.add('open');
+    }
+
+    function verFotosPredio(dirEnc) {
+      const dir = decodeURIComponent(dirEnc);
+      const p = PREDIOS.find(x => x.dirBase === dir);
+      if (!p) return;
+      abrirModalFotos(`Fotos del Predio — ${dir}`, [...p.fotosPredioMap.values()]);
+    }
+
+    function verFotosUnidad(dirEnc, fIdx) {
+      const dir = decodeURIComponent(dirEnc);
+      const p = PREDIOS.find(x => x.dirBase === dir);
+      if (!p || !p.filas[fIdx]) return;
+      const f = p.filas[fIdx];
+      abrirModalFotos(`Fotos Unidad — Contrato ${f.contratoUnidad} (Subcomp. ${f.idSubcomponente})`, f.fotosUnidad);
+    }
+
+    function cerrarModal() {
+      document.getElementById('photoModal').classList.remove('open');
+    }
+
+    document.getElementById('qSearch').addEventListener('input', () => recalcularYRenderizar());
+    document.getElementById('fTrabajo').addEventListener('change', () => recalcularYRenderizar());
+    document.getElementById('fRuta').addEventListener('change', () => recalcularYRenderizar());
+    document.getElementById('fFunc').addEventListener('change', () => recalcularYRenderizar());
+    document.getElementById('btnSoloMulti').addEventListener('click', (e) => {
+      SOLO_MULTI = !SOLO_MULTI;
+      e.target.classList.toggle('btn-primary', SOLO_MULTI);
+      recalcularYRenderizar();
+    });
+
+    document.getElementById('btnExport').addEventListener('click', () => {
+      const resumenPredios = PREDIOS.map(p => ({
+        DIRECCION_BASE: p.dirBase,
+        BARRIO: p.barrio,
+        CASOS_COMPLETADOS: p.casos.size,
+        CONTRATOS_UNICOS: p.contratos.size,
+        UNIDADES_UH: p.filas.length,
+        PARES_MULTIUNIDAD: p.multiPairs.size,
+        FOTOS_PREDIO: p.fotosPredioMap.size
+      }));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumenPredios), 'Resumen_Predios');
+      XLSX.writeFile(wb, 'Resumen_Ejecucion_PQR_Predios.xlsx');
+    });
+  </script>
+</body>
+</html>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión Operativa Multi-Proyecto — v30</title>
+  <title>Gestión Operativa Multi-Proyecto — v32</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <style>
@@ -491,10 +491,11 @@
 
     <div class="gestor-panel" id="gestorPanel">
       <div class="gestor-panel-head" onclick="toggleGestorPanel()">
-        <span class="gestor-panel-title" id="gestorPanelTitle">▸ Comparativa de Gestores (0 gestores)</span>
+        <span class="gestor-panel-title" id="gestorPanelTitle">▾ Comparativa de Gestores (0 gestores)</span>
         <span class="meta" id="gestorPanelSummary">Ejecutados · Pendientes · % Avance · Prom. tiempo entre casos</span>
       </div>
-      <div class="gestor-stats-wrap" id="gestorStatsWrap" style="display:none;">
+      <div class="gestor-stats-wrap" id="gestorStatsWrap" style="display:block;">
+        <div id="gestorResumenChips" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;"></div>
         <table class="gestor-table">
           <thead>
             <tr>
@@ -509,6 +510,20 @@
             </tr>
           </thead>
           <tbody id="tbodyGestores"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="gestor-panel" id="censoMotivoPanel" style="display:none;border-color:#86efac;background:#f0fdf4;">
+      <div class="gestor-panel-head" onclick="toggleCensoMotivoPanel()">
+        <span class="gestor-panel-title" id="censoMotivoTitle">▸ Unidades Ingresadas por Motivo y Gestor (Censo)</span>
+        <span class="meta" id="censoMotivoSummary">MAS UNIDADES · NUEVO MEDIDOR · CAMBIO DE USO</span>
+      </div>
+      <div class="gestor-stats-wrap" id="censoMotivoWrap" style="display:none;">
+        <div id="censoMotivoChips" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;"></div>
+        <table class="gestor-table">
+          <thead id="theadCensoMotivos"></thead>
+          <tbody id="tbodyCensoMotivos"></tbody>
         </table>
       </div>
     </div>
@@ -611,7 +626,59 @@
     });
 
     // Panel de comparativa de gestores
-    let GESTOR_PANEL_ABIERTO = false;
+    let GESTOR_PANEL_ABIERTO = true;
+    let CENSO_MOTIVO_ABIERTO = true;
+    function toggleCensoMotivoPanel() {
+      CENSO_MOTIVO_ABIERTO = !CENSO_MOTIVO_ABIERTO;
+      document.getElementById('censoMotivoWrap').style.display = CENSO_MOTIVO_ABIERTO ? 'block' : 'none';
+      const title = document.getElementById('censoMotivoTitle');
+      title.textContent = (CENSO_MOTIVO_ABIERTO ? '▾ ' : '▸ ') + title.textContent.replace(/^[▸▾]\s*/, '');
+    }
+
+    function renderCensoMotivos(filtradas) {
+      const panel = document.getElementById('censoMotivoPanel');
+      if (PROYECTO_ACTIVO !== 'CENSO') {
+        panel.style.display = 'none';
+        return;
+      }
+      panel.style.display = 'block';
+      document.getElementById('censoMotivoWrap').style.display = CENSO_MOTIVO_ABIERTO ? 'block' : 'none';
+      document.getElementById('censoMotivoTitle').textContent =
+        `${CENSO_MOTIVO_ABIERTO ? '▾' : '▸'} Unidades Ingresadas por Motivo y Gestor (Censo)`;
+
+      const ejecutadas = filtradas.filter(x => (x.estado || 'COMPLETADO') === 'COMPLETADO');
+      const totalByMotivo = new Map();
+      const mapGestorMotivo = new Map();
+
+      ejecutadas.forEach(x => {
+        const mot = (x.motivo || 'SIN MOTIVO').trim().toUpperCase();
+        const gest = (x.funcionario || 'Sin asignar').trim().replace(/\s+/g, ' ');
+        totalByMotivo.set(mot, (totalByMotivo.get(mot) || 0) + 1);
+        if (!mapGestorMotivo.has(gest)) mapGestorMotivo.set(gest, { total: 0, motivos: new Map() });
+        const st = mapGestorMotivo.get(gest);
+        st.total++;
+        st.motivos.set(mot, (st.motivos.get(mot) || 0) + 1);
+      });
+
+      const motivosOrden = [...totalByMotivo.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]);
+      document.getElementById('censoMotivoChips').innerHTML = motivosOrden.length
+        ? motivosOrden.map(m => `<span class="badge badge-green" style="font-size:12px;padding:4px 10px;">${m}: <strong>${totalByMotivo.get(m).toLocaleString('es-CO')}</strong></span>`).join('')
+        : '<span class="meta">No hay unidades ejecutadas con los filtros actuales.</span>';
+
+      const thead = document.getElementById('theadCensoMotivos');
+      thead.innerHTML = '<tr><th>Gestor</th><th>Total Unidades</th>' + motivosOrden.map(m => `<th>${m}</th>`).join('') + '</tr>';
+
+      const tbody = document.getElementById('tbodyCensoMotivos');
+      const gestoresOrden = [...mapGestorMotivo.entries()].sort((a, b) => b[1].total - a[1].total);
+      tbody.innerHTML = gestoresOrden.length
+        ? gestoresOrden.map(([g, st]) =>
+            `<tr><td><strong>${g}</strong></td><td><strong>${st.total.toLocaleString('es-CO')}</strong></td>` +
+            motivosOrden.map(m => `<td>${(st.motivos.get(m) || 0).toLocaleString('es-CO')}</td>`).join('') +
+            '</tr>'
+          ).join('')
+        : `<tr><td colspan="${motivosOrden.length + 2}" class="meta" style="text-align:center;">Sin datos</td></tr>`;
+    }
+
     function toggleGestorPanel() {
       GESTOR_PANEL_ABIERTO = !GESTOR_PANEL_ABIERTO;
       const wrap = document.getElementById('gestorStatsWrap');
@@ -1041,7 +1108,7 @@
           rowObj = {
             proyecto: 'CENSO',
             estado,
-            idCaso: getVal(r, 'EQUIPOID PRINCIPAL', 'PRODUCTO', 'NOMBRE EQUIPO PADRE') || 'SIN_CASO',
+            idCaso: limpiarTexto(getVal(r, 'PRODUCTO')) || getVal(r, 'EQUIPOID PRINCIPAL', 'NOMBRE EQUIPO PADRE') || 'SIN_PRODUCTO',
             idSubcomponente: limpiarTexto(getVal(r, 'ID SUBCOMPONENTE')) || getVal(r, 'EQUIPOID PRINCIPAL'),
             contratoCaso: cont,
             contratoUnidad: cont.toUpperCase(),
@@ -1050,8 +1117,8 @@
             dirOrig,
             dirBase: normalizarDireccionBasePredio(dirOrig),
             barrio: limpiarTexto(getVal(r, 'BARRIO ACTUAL')) || getVal(r, 'BARRIO'),
-            motivo: limpiarTexto(getVal(r, 'TIPO DE FORMULARIO')) || limpiarTexto(getVal(r, 'CLASE DE USO')),
-            descripcionMotivo: limpiarTexto(getVal(r, 'MOTIVO: ADICIÓN UNIDAD')),
+            motivo: limpiarTexto(getVal(r, 'MOTIVO: ADICIÓN UNIDAD')) || 'SIN MOTIVO',
+            descripcionMotivo: limpiarTexto(getVal(r, 'TIPO DE FORMULARIO')) || limpiarTexto(getVal(r, 'CLASE DE USO')),
             resultado: limpiarTexto(getVal(r, 'ESTADO UNIDAD')) || estado,
             observaciones: limpiarTexto(getVal(r, 'OBSERVACIONES')),
             fechaGestion: _fi.texto,
@@ -1316,6 +1383,7 @@
 
       // Comparativa de gestores
       renderComparativaGestores(todosCasosFiltrados);
+      renderCensoMotivos(filtradas);
 
       CASOS = SOLO_MULTI ? todosCasosFiltrados.filter(c => c.multiPairs.size > 0) : todosCasosFiltrados;
       CASOS.sort((a, b) => (a.fechaTs || 0) - (b.fechaTs || 0));
@@ -1383,6 +1451,20 @@
       const arr = [...mapG.values()].sort((a, b) => b.ejec - a.ejec || b.pend - a.pend);
       document.getElementById('gestorPanelTitle').textContent =
         `${GESTOR_PANEL_ABIERTO ? '▾' : '▸'} Comparativa de Gestores (${arr.length} ${arr.length === 1 ? 'gestor' : 'gestores'})`;
+
+      const chipsEl = document.getElementById('gestorResumenChips');
+      const sumEjec = arr.reduce((s, x) => s + x.ejec, 0);
+      const sumPend = arr.reduce((s, x) => s + x.pend, 0);
+      const sumTot = sumEjec + sumPend;
+      const pctGlob = sumTot > 0 ? Math.round((sumEjec / sumTot) * 100) : 0;
+      if (chipsEl) {
+        chipsEl.innerHTML = arr.length
+          ? `<span class="badge badge-blue" style="font-size:12px;padding:4px 10px;">Gestores: <strong>${arr.length}</strong></span>` +
+            `<span class="badge badge-green" style="font-size:12px;padding:4px 10px;">Ejecutados: <strong>${sumEjec.toLocaleString('es-CO')}</strong></span>` +
+            `<span class="badge badge-warn" style="font-size:12px;padding:4px 10px;">Pendientes: <strong>${sumPend.toLocaleString('es-CO')}</strong></span>` +
+            `<span class="badge badge-green" style="font-size:12px;padding:4px 10px;">Total: <strong>${sumTot.toLocaleString('es-CO')}</strong> (${pctGlob}% avance)</span>`
+          : '';
+      }
 
       const tbody = document.getElementById('tbodyGestores');
       if (!arr.length) {

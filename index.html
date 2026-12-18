@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión PQR Operativa — Reporte de Ejecución v2</title>
+  <title>Gestión PQR Operativa — Consulta por Caso v3</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
     :root {
@@ -17,7 +17,6 @@
       --primary-dark: #0284c7;
       --success: #22c55e;
       --warning: #f59e0b;
-      --danger: #ef4444;
       --multi: #a855f7;
     }
     * { box-sizing: border-box; }
@@ -61,6 +60,7 @@
       align-items: center;
       gap: 7px;
       transition: 0.15s ease;
+      text-decoration: none;
     }
     .btn:hover { background: #213254; }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -95,7 +95,7 @@
       border-radius: 12px;
       padding: 14px;
       display: grid;
-      grid-template-columns: 2fr repeat(3, 1fr) auto;
+      grid-template-columns: 2.2fr repeat(3, 1fr) auto;
       gap: 10px;
       margin-bottom: 16px;
       align-items: center;
@@ -130,15 +130,15 @@
       border-bottom: 1px solid var(--border);
       white-space: nowrap;
     }
-    tbody tr.predio-row {
+    tbody tr.caso-row {
       border-bottom: 1px solid var(--border);
       cursor: pointer;
       transition: background 0.12s ease;
     }
-    tbody tr.predio-row:hover { background: rgba(56, 189, 248, 0.06); }
+    tbody tr.caso-row:hover { background: rgba(56, 189, 248, 0.06); }
     tbody td { padding: 11px 12px; vertical-align: middle; }
-    .dir-base { font-weight: 700; color: #fff; }
-    .dir-meta { font-size: 11.5px; color: var(--muted); }
+    .caso-id { font-weight: 800; color: var(--primary); font-size: 14px; }
+    .meta { font-size: 11.5px; color: var(--muted); }
 
     .badge {
       display: inline-block;
@@ -153,16 +153,34 @@
     .badge-multi { background: rgba(168,85,247,0.2); color: #e9d5ff; border: 1px solid rgba(168,85,247,0.45); }
 
     tr.detail-row { background: #0d1628; border-bottom: 1px solid var(--border); }
-    .detail-box { padding: 14px 18px; }
-    .sub-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
-    .sub-table th { background: #16223b; color: #cbd5e1; padding: 7px 9px; border: 1px solid var(--border); }
+    .detail-box { padding: 16px 18px; }
+    .case-summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+      font-size: 12.5px;
+    }
+    .case-summary-item strong { color: var(--muted); font-size: 11px; text-transform: uppercase; display: block; }
+    .obs-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      white-space: pre-wrap;
+      margin-bottom: 12px;
+      color: #cbd5e1;
+    }
+    .sub-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+    .sub-table th { background: #16223b; color: #cbd5e1; padding: 7px 9px; border: 1px solid var(--border); text-align: left; }
     .sub-table td { padding: 7px 9px; border: 1px solid var(--border); vertical-align: top; }
 
-    .empty {
-      text-align: center;
-      padding: 56px 20px;
-      color: var(--muted);
-    }
+    .empty { text-align: center; padding: 56px 20px; color: var(--muted); }
     .empty h3 { color: var(--text); margin-bottom: 8px; }
 
     .modal-backdrop {
@@ -194,10 +212,7 @@
       justify-content: space-between;
       align-items: center;
     }
-    .modal-body {
-      padding: 18px;
-      overflow-y: auto;
-    }
+    .modal-body { padding: 18px; overflow-y: auto; }
     .photo-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
@@ -227,7 +242,6 @@
       gap: 6px;
     }
     .photo-card a { color: var(--primary); text-decoration: none; font-weight: 600; }
-    .photo-card a:hover { text-decoration: underline; }
     .status-bar {
       font-size: 12px;
       color: var(--muted);
@@ -244,8 +258,8 @@
   <header>
     <div class="header-inner">
       <div>
-        <h1>Gestión PQR Operativa — Reporte de Ejecución</h1>
-        <p class="subtitle">Solo COMPLETADO · Agrupación estricta por Dirección Base · Conectado a Google Sheets</p>
+        <h1>Gestión PQR Operativa — Consulta por Caso</h1>
+        <p class="subtitle">Solo COMPLETADO · Vista centrada en ID CASO con descripción y subcomponentes</p>
       </div>
       <div class="actions">
         <span class="badge badge-blue" id="apiBadge">Verificando conexión...</span>
@@ -260,14 +274,14 @@
   <main>
     <div class="kpi-grid">
       <div class="kpi">
-        <div class="kpi-label">Casas / Predios Ejecutados</div>
-        <div class="kpi-val" id="kpiPredios">0</div>
-        <div class="kpi-sub">Clave: normalizarDireccionBasePredio()</div>
-      </div>
-      <div class="kpi">
         <div class="kpi-label">Casos Ejecutados</div>
         <div class="kpi-val" id="kpiCasos">0</div>
         <div class="kpi-sub">ID CASO únicos (COMPLETADO)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Predios / Casas</div>
+        <div class="kpi-val" id="kpiPredios">0</div>
+        <div class="kpi-sub">normalizarDireccionBasePredio()</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Contratos Ejecutados</div>
@@ -282,7 +296,7 @@
     </div>
 
     <div class="filters">
-      <input type="text" id="qSearch" class="input" placeholder="Buscar por dirección, contrato, ID caso, barrio o medidor..." />
+      <input type="text" id="qSearch" class="input" placeholder="Buscar por ID CASO, contrato, dirección, barrio o medidor..." />
       <select id="fTrabajo"><option value="">Todos los Trabajos</option></select>
       <select id="fRuta"><option value="">Todas las Rutas</option></select>
       <select id="fFunc"><option value="">Todos los Funcionarios</option></select>
@@ -298,21 +312,21 @@
       <table>
         <thead>
           <tr>
-            <th>Predio / Dirección Base</th>
-            <th>Barrio</th>
-            <th>Casos</th>
+            <th>ID Caso</th>
+            <th>Dirección / Barrio</th>
+            <th>Contrato Caso</th>
             <th>Contratos</th>
-            <th>Unidades (UH)</th>
+            <th>Subcomp. (UH)</th>
             <th>Multiunidades</th>
+            <th>Ruta / Funcionario</th>
             <th>Fotos</th>
           </tr>
         </thead>
-        <tbody id="tbodyPredios">
+        <tbody id="tbodyCasos">
           <tr>
-            <td colspan="7" class="empty">
+            <td colspan="8" class="empty">
               <h3>Aún no has cargado un archivo Excel</h3>
-              <p>Haz clic en <strong>Subir Excel (.xlsx)</strong> y selecciona tu archivo <em>Informe Consolidado PQR y Unidades</em>.<br>
-              El sistema leerá los hipervínculos reales de las fotos de Formap automáticamente.</p>
+              <p>Haz clic en <strong>Subir Excel (.xlsx)</strong> y selecciona tu archivo <em>Informe Consolidado PQR y Unidades</em>.</p>
             </td>
           </tr>
         </tbody>
@@ -333,10 +347,8 @@
   </div>
 
   <script>
-    // URL de tu Aplicación Web de Google Apps Script
     const API_URL = "https://script.google.com/macros/s/AKfycbwUMSEb6zEtGk0nWyD1WRSqfGsNEY39EBNZmbo6TWyUdcYswb1UtqF9ylSJaK8Bc0pX/exec";
 
-    // Verificar estado de la conexión al cargar
     async function verificarConexion() {
       const badge = document.getElementById('apiBadge');
       try {
@@ -354,9 +366,6 @@
     }
     verificarConexion();
 
-    // =========================================================================
-    // REGLA 1: Normalización estricta de Dirección Base (VÍA + N1 + N2 + PLACA)
-    // =========================================================================
     function normalizarDireccionBasePredio(dirRaw) {
       if (!dirRaw) return 'SIN DIRECCION';
       let s = String(dirRaw).toUpperCase()
@@ -364,9 +373,7 @@
         .replace(/[#.,;:|/\\]+/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
-
       s = s.replace(/\b(APTO|APARTAMENTO|PISO|LOCAL|LOC|INT|INTERIOR|TORRE|TR|BLOQUE|BLQ|MZ|MANZANA|LT|LOTE|OF|OFICINA|BOD|BODEGA|CONJ|CONJUNTO|CS|CASA|UNID|UNIDAD)\b.*$/i, '').trim();
-
       s = s.replace(/\bCALLE\b/g, 'CL')
            .replace(/\bCARRERA\b/g, 'CR')
            .replace(/\bCRA\b/g, 'CR')
@@ -377,19 +384,14 @@
            .replace(/-/g, ' ')
            .replace(/\s+/g, ' ')
            .trim();
-
       const tokens = s.split(' ').filter(Boolean);
-      if (tokens.length >= 4) {
-        return tokens.slice(0, 4).join(' ');
-      }
-      return s || 'SIN DIRECCION';
+      return tokens.length >= 4 ? tokens.slice(0, 4).join(' ') : (s || 'SIN DIRECCION');
     }
 
-    // Regla 2: esquineros deshabilitado permanentemente
     function buscarContratosEsquineros() { return []; }
 
     let ALL_ROWS = [];
-    let PREDIOS = [];
+    let CASOS = [];
     let SOLO_MULTI = false;
     let EXPANDIDOS = new Set();
     let ULTIMO_RESUMEN = null;
@@ -404,26 +406,20 @@
 
       const buf = await file.arrayBuffer();
       const wb = XLSX.read(buf, { type: 'array', cellStyles: true });
-      const wsName = wb.SheetNames[0];
-      const ws = wb.Sheets[wsName];
+      const ws = wb.Sheets[wb.SheetNames[0]];
       const range = XLSX.utils.decode_range(ws['!ref']);
 
       const headers = [];
       for (let c = range.s.c; c <= range.e.c; c++) {
         const cell = ws[XLSX.utils.encode_cell({ r: range.s.r, c })];
         const raw = cell ? String(cell.v ?? '').trim() : `COL_${c}`;
-        let name = raw;
-        let idx = 1;
+        let name = raw, idx = 1;
         while (headers.includes(name)) { name = `${raw}_${idx++}`; }
         headers.push(name);
       }
 
-      const fotoPredioHeaders = headers.filter(h =>
-        /FOTO FACHADA|FOTO PANORAMICA|FOTO NOMENCLATURA|FOTO RCD|FIRMA DEL CLIENTE/i.test(h)
-      );
-      const fotoUnidadHeaders = headers.filter(h =>
-        /FOTO MEDIDOR|FOTO UNIDAD/i.test(h)
-      );
+      const fotoPredioHeaders = headers.filter(h => /FOTO FACHADA|FOTO PANORAMICA|FOTO NOMENCLATURA|FOTO RCD|FIRMA DEL CLIENTE/i.test(h));
+      const fotoUnidadHeaders = headers.filter(h => /FOTO MEDIDOR|FOTO UNIDAD/i.test(h));
 
       const getVal = (r, colName) => {
         const c = headers.indexOf(colName);
@@ -447,40 +443,34 @@
 
       for (let r = range.s.r + 1; r <= range.e.r; r++) {
         totalFilas++;
-        const estadoEquipo = getVal(r, 'ESTADO EQUIPO PRINCIPAL').toUpperCase();
-        if (estadoEquipo !== 'COMPLETADO') continue;
+        if (getVal(r, 'ESTADO EQUIPO PRINCIPAL').toUpperCase() !== 'COMPLETADO') continue;
 
         const dirOrig = getVal(r, 'DIRECCIÓN') || getVal(r, 'DIRECCION');
-        const dirBase = normalizarDireccionBasePredio(dirOrig);
         const fotosPredio = [];
-        fotoPredioHeaders.forEach(h => {
-          const url = getLink(r, h);
-          if (url) fotosPredio.push({ label: h, url });
-        });
+        fotoPredioHeaders.forEach(h => { const u = getLink(r, h); if (u) fotosPredio.push({ label: h, url: u }); });
         const fotosUnidad = [];
-        fotoUnidadHeaders.forEach(h => {
-          const url = getLink(r, h);
-          if (url) fotosUnidad.push({ label: h, url });
-        });
+        fotoUnidadHeaders.forEach(h => { const u = getLink(r, h); if (u) fotosUnidad.push({ label: h, url: u }); });
 
         parsed.push({
-          idCaso: getVal(r, 'ID CASO'),
+          idCaso: getVal(r, 'ID CASO') || 'SIN_CASO',
           idSubcomponente: getVal(r, 'ID SUBCOMPONENTE'),
           contratoCaso: getVal(r, 'CONTRATO-CASO'),
           contratoUnidad: (getVal(r, 'CONTRATO-UNIDADES') || getVal(r, 'CONTRATO-CASO')).toUpperCase(),
           piso: getVal(r, 'PISO'),
           posicion: getVal(r, 'POSICIÓN') || getVal(r, 'POSICION'),
           dirOrig,
-          dirBase,
+          dirBase: normalizarDireccionBasePredio(dirOrig),
           barrio: getVal(r, 'BARRIO'),
-          comuna: getVal(r, 'COMUNA'),
-          zona: getVal(r, 'ZONA'),
+          motivo: getVal(r, 'MOTIVO SOLICITUD'),
+          descripcionMotivo: getVal(r, 'DESCRIPCIÓN MOTIVO') || getVal(r, 'DESCRIPCION MOTIVO'),
+          resultado: getVal(r, 'RESULTADO DETALLE'),
+          observaciones: getVal(r, 'OBSERVACIONES'),
+          fechaGestion: getVal(r, 'FECHA Y HORA GESTION'),
           medidor: getVal(r, 'MEDIDOR'),
           serialMedidor: getVal(r, 'SERIAL MEDIDOR'),
           estadoUnidad: getVal(r, 'ESTADO UNIDAD'),
           actividad: getVal(r, 'ACTIVIDAD ECONÓMICA') || getVal(r, 'ACTIVIDAD ECONOMICA'),
           subactividad: getVal(r, 'SUBACTIVIDAD ECONÓMICA') || getVal(r, 'SUBACTIVIDAD ECONOMICA'),
-          observaciones: getVal(r, 'OBSERVACIONES'),
           trabajo: getVal(r, 'TRABAJO'),
           ruta: getVal(r, 'RUTA'),
           funcionario: getVal(r, 'NOMBRE FUNCIONARIO'),
@@ -520,7 +510,7 @@
         if (fR && x.ruta !== fR) return false;
         if (fF && x.funcionario !== fF) return false;
         if (q) {
-          const blob = `${x.dirBase} ${x.dirOrig} ${x.barrio} ${x.idCaso} ${x.contratoUnidad} ${x.medidor}`.toUpperCase();
+          const blob = `${x.idCaso} ${x.contratoCaso} ${x.contratoUnidad} ${x.dirBase} ${x.dirOrig} ${x.barrio} ${x.medidor} ${x.serialMedidor}`.toUpperCase();
           if (!blob.includes(q)) return false;
         }
         return true;
@@ -532,9 +522,9 @@
         pairCount[k] = (pairCount[k] || 0) + 1;
       });
 
-      const mapaPredios = new Map();
-      const casosUnicos = new Set();
-      const contratosUnicosGlobal = new Set();
+      const mapaCasos = new Map();
+      const prediosUnicos = new Set();
+      const contratosGlobal = new Set();
       const paresMultiGlobal = new Set();
 
       filtradas.forEach(x => {
@@ -543,38 +533,47 @@
         x._rep = rep;
         x._esMulti = rep >= 2;
 
-        if (x.idCaso) casosUnicos.add(x.idCaso);
-        if (x.contratoUnidad) contratosUnicosGlobal.add(x.contratoUnidad);
+        prediosUnicos.add(x.dirBase);
+        if (x.contratoUnidad) contratosGlobal.add(x.contratoUnidad);
         if (x._esMulti) paresMultiGlobal.add(k);
 
-        if (!mapaPredios.has(x.dirBase)) {
-          mapaPredios.set(x.dirBase, {
+        if (!mapaCasos.has(x.idCaso)) {
+          mapaCasos.set(x.idCaso, {
+            idCaso: x.idCaso,
+            contratoCaso: x.contratoCaso,
             dirBase: x.dirBase,
+            dirOrig: x.dirOrig,
             barrio: x.barrio,
+            motivo: x.motivo,
+            descripcionMotivo: x.descripcionMotivo,
+            resultado: x.resultado,
+            observaciones: x.observaciones,
+            fechaGestion: x.fechaGestion,
+            trabajo: x.trabajo,
+            ruta: x.ruta,
+            funcionario: x.funcionario,
             lat: x.lat,
             lng: x.lng,
-            casos: new Set(),
             contratos: new Set(),
             multiPairs: new Set(),
             fotosPredioMap: new Map(),
             filas: []
           });
         }
-        const p = mapaPredios.get(x.dirBase);
-        if (x.idCaso) p.casos.add(x.idCaso);
-        if (x.contratoUnidad) p.contratos.add(x.contratoUnidad);
-        if (x._esMulti) p.multiPairs.add(k);
-        x.fotosPredio.forEach(f => p.fotosPredioMap.set(f.url, f));
-        p.filas.push(x);
+        const c = mapaCasos.get(x.idCaso);
+        if (x.contratoUnidad) c.contratos.add(x.contratoUnidad);
+        if (x._esMulti) c.multiPairs.add(k);
+        x.fotosPredio.forEach(f => c.fotosPredioMap.set(f.url, f));
+        c.filas.push(x);
       });
 
-      PREDIOS = [...mapaPredios.values()];
-      if (SOLO_MULTI) PREDIOS = PREDIOS.filter(p => p.multiPairs.size > 0);
-      PREDIOS.sort((a, b) => b.filas.length - a.filas.length);
+      CASOS = [...mapaCasos.values()];
+      if (SOLO_MULTI) CASOS = CASOS.filter(c => c.multiPairs.size > 0);
+      CASOS.sort((a, b) => b.filas.length - a.filas.length);
 
-      document.getElementById('kpiPredios').textContent = PREDIOS.length.toLocaleString('es-CO');
-      document.getElementById('kpiCasos').textContent = casosUnicos.size.toLocaleString('es-CO');
-      document.getElementById('kpiContratos').textContent = contratosUnicosGlobal.size.toLocaleString('es-CO');
+      document.getElementById('kpiCasos').textContent = CASOS.length.toLocaleString('es-CO');
+      document.getElementById('kpiPredios').textContent = prediosUnicos.size.toLocaleString('es-CO');
+      document.getElementById('kpiContratos').textContent = contratosGlobal.size.toLocaleString('es-CO');
       document.getElementById('kpiUnidades').textContent = filtradas.length.toLocaleString('es-CO');
       document.getElementById('kpiMultiSub').textContent = `${paresMultiGlobal.size.toLocaleString('es-CO')} pares MULTIUNIDAD`;
 
@@ -582,9 +581,9 @@
         ULTIMO_RESUMEN = {
           filasTotales: totalArchivo,
           filasCompletadas: ALL_ROWS.length,
-          prediosUnicos: mapaPredios.size,
-          casosUnicos: casosUnicos.size,
-          contratosUnicos: contratosUnicosGlobal.size,
+          prediosUnicos: prediosUnicos.size,
+          casosUnicos: mapaCasos.size,
+          contratosUnicos: contratosGlobal.size,
           unidadesUH: filtradas.length,
           paresMultiunidad: paresMultiGlobal.size
         };
@@ -592,19 +591,17 @@
 
       const msgTotal = totalArchivo !== null ? ` de ${totalArchivo.toLocaleString('es-CO')} filas totales` : '';
       document.getElementById('statusBar').textContent =
-        `Mostrando ${filtradas.length.toLocaleString('es-CO')} unidades COMPLETADAS${msgTotal} en ${PREDIOS.length.toLocaleString('es-CO')} predios.`;
+        `Mostrando ${CASOS.length.toLocaleString('es-CO')} casos COMPLETADOS (${filtradas.length.toLocaleString('es-CO')} subcomponentes/UH${msgTotal}).`;
 
       renderTabla();
     }
 
-    // Registrar carga en Google Sheets (pestaña Cargas)
     document.getElementById('btnSync').addEventListener('click', async () => {
       if (!ULTIMO_RESUMEN) return;
       const btn = document.getElementById('btnSync');
       const syncStatus = document.getElementById('syncStatus');
       btn.disabled = true;
       syncStatus.textContent = 'Enviando resumen a Google Sheets...';
-
       try {
         const res = await fetch(API_URL, {
           method: 'POST',
@@ -630,52 +627,65 @@
     });
 
     function renderTabla() {
-      const tbody = document.getElementById('tbodyPredios');
-      if (PREDIOS.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="empty">No hay registros que coincidan con los filtros actuales.</td></tr>`;
+      const tbody = document.getElementById('tbodyCasos');
+      if (CASOS.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="empty">No hay casos que coincidan con la búsqueda o filtros.</td></tr>`;
         return;
       }
 
       const maxRender = 250;
-      const slice = PREDIOS.slice(0, maxRender);
+      const slice = CASOS.slice(0, maxRender);
       let html = '';
 
-      slice.forEach((p) => {
-        const isOpen = EXPANDIDOS.has(p.dirBase);
-        const fotosPredioCount = p.fotosPredioMap.size;
+      slice.forEach(c => {
+        const isOpen = EXPANDIDOS.has(c.idCaso);
+        const fotosCount = c.fotosPredioMap.size;
         html += `
-          <tr class="predio-row" onclick="togglePredio('${encodeURIComponent(p.dirBase)}')">
+          <tr class="caso-row" onclick="toggleCaso('${encodeURIComponent(c.idCaso)}')">
+            <td><span class="caso-id">${isOpen ? '▾' : '▸'} ${c.idCaso}</span></td>
             <td>
-              <div class="dir-base">${isOpen ? '▾' : '▸'} ${p.dirBase}</div>
-              <div class="dir-meta">${p.filas[0]?.dirOrig || ''}</div>
+              <div style="font-weight:600;color:#fff;">${c.dirBase}</div>
+              <div class="meta">${c.barrio || '-'} · ${c.dirOrig || ''}</div>
             </td>
-            <td>${p.barrio || '-'}</td>
-            <td><span class="badge badge-blue">${p.casos.size}</span></td>
-            <td><span class="badge badge-green">${p.contratos.size}</span></td>
-            <td><strong>${p.filas.length}</strong> UH</td>
-            <td>${p.multiPairs.size > 0 ? `<span class="badge badge-multi">MULTI (${p.multiPairs.size})</span>` : '-'}</td>
+            <td>${c.contratoCaso || '-'}</td>
+            <td><span class="badge badge-green">${c.contratos.size}</span></td>
+            <td><strong>${c.filas.length}</strong> UH</td>
+            <td>${c.multiPairs.size > 0 ? `<span class="badge badge-multi">MULTI (${c.multiPairs.size})</span>` : '-'}</td>
+            <td>
+              <div>${c.ruta || '-'}</div>
+              <div class="meta">${c.funcionario || '-'}</div>
+            </td>
             <td onclick="event.stopPropagation()">
-              ${fotosPredioCount > 0 ? `<button class="btn btn-sm" onclick="verFotosPredio('${encodeURIComponent(p.dirBase)}')">Ver (${fotosPredioCount})</button>` : '<span class="dir-meta">Sin fotos</span>'}
+              ${fotosCount > 0 ? `<button class="btn btn-sm" onclick="verFotosCaso('${encodeURIComponent(c.idCaso)}')">Ver (${fotosCount})</button>` : '<span class="meta">Sin fotos</span>'}
             </td>
           </tr>
         `;
 
         if (isOpen) {
-          const mapsBtn = (p.lat && p.lng)
-            ? `<a class="btn btn-sm" target="_blank" href="https://www.google.com/maps?q=${p.lat},${p.lng}">Abrir mapa</a>`
+          const mapsBtn = (c.lat && c.lng)
+            ? `<a class="btn btn-sm" target="_blank" href="https://www.google.com/maps?q=${c.lat},${c.lng}">Abrir mapa</a>`
             : '';
           html += `
             <tr class="detail-row">
-              <td colspan="7">
+              <td colspan="8">
                 <div class="detail-box">
-                  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-                    <strong>Subcomponentes / Unidades ejecutadas (${p.filas.length})</strong>
+                  <div class="case-summary-grid">
+                    <div class="case-summary-item"><strong>Motivo</strong>${c.motivo || '-'}</div>
+                    <div class="case-summary-item"><strong>Resultado</strong>${c.resultado || '-'}</div>
+                    <div class="case-summary-item"><strong>Fecha Gestión</strong>${c.fechaGestion || '-'}</div>
+                    <div class="case-summary-item"><strong>Trabajo / Ruta</strong>${c.trabajo || '-'} / ${c.ruta || '-'}</div>
+                  </div>
+                  ${c.descripcionMotivo ? `<div class="obs-box"><strong>Descripción del motivo:</strong>
+${c.descripcionMotivo}</div>` : ''}
+                  ${c.observaciones ? `<div class="obs-box"><strong>Observaciones de campo:</strong>
+${c.observaciones}</div>` : ''}
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;">
+                    <strong>Subcomponentes / Unidades del Caso (${c.filas.length})</strong>
                     <div>${mapsBtn}</div>
                   </div>
                   <table class="sub-table">
                     <thead>
                       <tr>
-                        <th>ID Caso</th>
                         <th>Subcomp.</th>
                         <th>Piso/Pos</th>
                         <th>Contrato Unidad</th>
@@ -687,9 +697,8 @@
                       </tr>
                     </thead>
                     <tbody>
-                      ${p.filas.map((f, fIdx) => `
+                      ${c.filas.map((f, fIdx) => `
                         <tr>
-                          <td>${f.idCaso}</td>
                           <td>${f.idSubcomponente || '-'}</td>
                           <td>${f.piso || '-'} / ${f.posicion || '-'}</td>
                           <td><strong>${f.contratoUnidad}</strong></td>
@@ -699,8 +708,8 @@
                           <td>${f.estadoUnidad || '-'}</td>
                           <td>
                             ${f.fotosUnidad.length > 0
-                              ? `<button class="btn btn-sm" onclick="verFotosUnidad('${encodeURIComponent(p.dirBase)}', ${fIdx})">Ver (${f.fotosUnidad.length})</button>`
-                              : '<span class="dir-meta">-</span>'}
+                              ? `<button class="btn btn-sm" onclick="verFotosUnidad('${encodeURIComponent(c.idCaso)}', ${fIdx})">Ver (${f.fotosUnidad.length})</button>`
+                              : '<span class="meta">-</span>'}
                           </td>
                         </tr>
                       `).join('')}
@@ -713,16 +722,16 @@
         }
       });
 
-      if (PREDIOS.length > maxRender) {
-        html += `<tr><td colspan="7" class="dir-meta" style="text-align:center;padding:12px;">Mostrando los primeros ${maxRender} de ${PREDIOS.length} predios. Usa el buscador o filtros para acotar.</td></tr>`;
+      if (CASOS.length > maxRender) {
+        html += `<tr><td colspan="8" class="meta" style="text-align:center;padding:12px;">Mostrando los primeros ${maxRender} de ${CASOS.length} casos. Usa el buscador o filtros para acotar.</td></tr>`;
       }
       tbody.innerHTML = html;
     }
 
-    function togglePredio(dirEnc) {
-      const dir = decodeURIComponent(dirEnc);
-      if (EXPANDIDOS.has(dir)) EXPANDIDOS.delete(dir);
-      else EXPANDIDOS.add(dir);
+    function toggleCaso(idEnc) {
+      const id = decodeURIComponent(idEnc);
+      if (EXPANDIDOS.has(id)) EXPANDIDOS.delete(id);
+      else EXPANDIDOS.add(id);
       renderTabla();
     }
 
@@ -730,7 +739,7 @@
       document.getElementById('photoModalTitle').textContent = `${titulo} (${listaFotos.length} fotos)`;
       const grid = document.getElementById('photoGrid');
       if (!listaFotos.length) {
-        grid.innerHTML = '<p class="dir-meta">No hay fotos con hipervínculo para mostrar.</p>';
+        grid.innerHTML = '<p class="meta">No hay fotos con hipervínculo para mostrar.</p>';
       } else {
         grid.innerHTML = listaFotos.map(f => `
           <div class="photo-card">
@@ -745,19 +754,19 @@
       document.getElementById('photoModal').classList.add('open');
     }
 
-    function verFotosPredio(dirEnc) {
-      const dir = decodeURIComponent(dirEnc);
-      const p = PREDIOS.find(x => x.dirBase === dir);
-      if (!p) return;
-      abrirModalFotos(`Fotos del Predio — ${dir}`, [...p.fotosPredioMap.values()]);
+    function verFotosCaso(idEnc) {
+      const id = decodeURIComponent(idEnc);
+      const c = CASOS.find(x => x.idCaso === id);
+      if (!c) return;
+      abrirModalFotos(`Fotos del Caso ${id} — ${c.dirBase}`, [...c.fotosPredioMap.values()]);
     }
 
-    function verFotosUnidad(dirEnc, fIdx) {
-      const dir = decodeURIComponent(dirEnc);
-      const p = PREDIOS.find(x => x.dirBase === dir);
-      if (!p || !p.filas[fIdx]) return;
-      const f = p.filas[fIdx];
-      abrirModalFotos(`Fotos Unidad — Contrato ${f.contratoUnidad} (Subcomp. ${f.idSubcomponente})`, f.fotosUnidad);
+    function verFotosUnidad(idEnc, fIdx) {
+      const id = decodeURIComponent(idEnc);
+      const c = CASOS.find(x => x.idCaso === id);
+      if (!c || !c.filas[fIdx]) return;
+      const f = c.filas[fIdx];
+      abrirModalFotos(`Fotos Unidad — Caso ${id} / Contrato ${f.contratoUnidad}`, f.fotosUnidad);
     }
 
     function cerrarModal() {
@@ -775,18 +784,21 @@
     });
 
     document.getElementById('btnExport').addEventListener('click', () => {
-      const resumenPredios = PREDIOS.map(p => ({
-        DIRECCION_BASE: p.dirBase,
-        BARRIO: p.barrio,
-        CASOS_COMPLETADOS: p.casos.size,
-        CONTRATOS_UNICOS: p.contratos.size,
-        UNIDADES_UH: p.filas.length,
-        PARES_MULTIUNIDAD: p.multiPairs.size,
-        FOTOS_PREDIO: p.fotosPredioMap.size
+      const resumenCasos = CASOS.map(c => ({
+        ID_CASO: c.idCaso,
+        DIRECCION_BASE: c.dirBase,
+        BARRIO: c.barrio,
+        CONTRATO_CASO: c.contratoCaso,
+        CONTRATOS_UNICOS: c.contratos.size,
+        UNIDADES_UH: c.filas.length,
+        PARES_MULTIUNIDAD: c.multiPairs.size,
+        RUTA: c.ruta,
+        FUNCIONARIO: c.funcionario,
+        FOTOS_CASO: c.fotosPredioMap.size
       }));
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumenPredios), 'Resumen_Predios');
-      XLSX.writeFile(wb, 'Resumen_Ejecucion_PQR_Predios.xlsx');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumenCasos), 'Resumen_Casos');
+      XLSX.writeFile(wb, 'Resumen_Ejecucion_PQR_Casos.xlsx');
     });
   </script>
 </body>

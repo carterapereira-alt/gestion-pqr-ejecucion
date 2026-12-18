@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión PQR Operativa — Consulta por Caso v21</title>
+  <title>Gestión PQR Operativa — Consulta por Caso v22</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <style>
@@ -1081,7 +1081,7 @@ ${c.observaciones}</div>` : ''}
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;">
                     <strong>Subcomponentes / Unidades del Caso (${c.filas.length})</strong>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                      <button class="btn btn-sm btn-success" onclick="descargarCasoCompletoZip('${encodeURIComponent(c.idCaso)}')">Descargar Caso (ZIP)</button>
+                      <button class="btn btn-sm btn-success" onclick="descargarCasoACarpeta('${encodeURIComponent(c.idCaso)}')">Descargar Caso a Carpeta</button>
                       ${mapsBtn}
                     </div>
                   </div>
@@ -1112,7 +1112,7 @@ ${c.observaciones}</div>` : ''}
                             ${f.fotosUnidad.length > 0
                               ? `<div style="display:flex;gap:4px;flex-wrap:wrap;">
                                    <button class="btn btn-sm" onclick="verFotosUnidad('${encodeURIComponent(c.idCaso)}', ${fIdx})">Ver (${f.fotosUnidad.length})</button>
-                                   <button class="btn btn-sm btn-primary" title="Descargar fotos de este subcomponente en ZIP" onclick="descargarSubcomponenteZip('${encodeURIComponent(c.idCaso)}', ${fIdx})">↓ ZIP</button>
+                                   <button class="btn btn-sm btn-primary" title="Guardar fotos de este subcomponente en una carpeta del PC" onclick="descargarSubcomponenteACarpeta('${encodeURIComponent(c.idCaso)}', ${fIdx})">↓ Carpeta</button>
                                  </div>`
                               : '<span class="meta">-</span>'}
                           </td>
@@ -1280,7 +1280,7 @@ ${c.observaciones}</div>` : ''}
     
     
     
-    // === DESCARGA LOCAL EN ZIP POR SUBCOMPONENTE Y CASO COMPLETO ===
+    // === DESCARGA DIRECTA A CARPETA NORMAL EN EL PC (SIN ZIP) ===
     function limpiarNombreArchivo(str) {
       return String(str || 'archivo')
         .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -1289,31 +1289,15 @@ ${c.observaciones}</div>` : ''}
         .slice(0, 70) || 'foto';
     }
 
-    function nombreCarpetaSubcomponente(f, fIdx) {
+    function nombreSubcomponentePisoPos(f, fIdx) {
       const piso = limpiarNombreArchivo(f.piso || 'SP');
       const pos = limpiarNombreArchivo(f.posicion || (fIdx + 1));
-      const subId = f.idSubcomponente ? `_${limpiarNombreArchivo(f.idSubcomponente)}` : '';
-      return `Piso_${piso}_Pos_${pos}${subId}`;
-    }
-
-    function dispararDescargaBlob(blob, filename) {
-      const a = document.createElement('a');
-      const url = URL.createObjectURL(blob);
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => {
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-      }, 2500);
+      return `Piso_${piso}_Pos_${pos}`;
     }
 
     async function obtenerBlobFoto(url) {
-      // 1. Primero intenta desde IndexedDB (funciona 100% offline)
       const localBlob = await obtenerFotoLocal(url);
       if (localBlob) return localBlob;
-      // 2. Si no está local, intenta descargar con fetch
       try {
         const res = await fetch(url, { mode: 'cors' });
         if (res.ok) return await res.blob();
@@ -1328,150 +1312,180 @@ ${c.observaciones}</div>` : ''}
       return '.jpg';
     }
 
-    async function descargarSubcomponenteZip(idEnc, fIdx) {
+    async function escribirArchivoEnCarpeta(dirHandle, fileName, blob) {
+      const fileHandle = await dirHandle.getFileHandle(fileName, { create: true });
+      const writable = await fileHandle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+    }
+
+    function dispararDescargaDirecta(blob, filename) {
+      const a = document.createElement('a');
+      const url = URL.createObjectURL(blob);
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 2000);
+    }
+
+    async function descargarSubcomponenteACarpeta(idEnc, fIdx) {
       const id = decodeURIComponent(idEnc);
       const c = CASOS.find(x => x.idCaso === id);
       if (!c || !c.filas[fIdx]) return;
-      if (typeof JSZip === 'undefined') {
-        alert('JSZip no está disponible. Verifica tu conexión o recarga la página.');
-        return;
-      }
       const f = c.filas[fIdx];
       if (!f.fotosUnidad || !f.fotosUnidad.length) {
         alert('Este subcomponente no tiene fotos con enlace.');
         return;
       }
 
-      const subFolderName = nombreCarpetaSubcomponente(f, fIdx);
       const caseName = limpiarNombreArchivo(id);
-      const zip = new JSZip();
-      const folder = zip.folder(`${caseName}/${subFolderName}`);
+      const subName = nombreSubcomponentePisoPos(f, fIdx);
+      const folderName = `${caseName}_${subName}`;
 
       const wrap = document.getElementById('fotoProgressWrap');
       const txt = document.getElementById('fotoProgressText');
       const bar = document.getElementById('fotoProgressBar');
-      wrap.style.display = 'block';
 
-      let ok = 0, fail = 0;
-      const used = {};
-      for (let i = 0; i < f.fotosUnidad.length; i++) {
-        const item = f.fotosUnidad[i];
-        bar.style.width = `${Math.round(((i + 1) / f.fotosUnidad.length) * 100)}%`;
-        txt.textContent = `Empaquetando ${subFolderName}: foto ${i + 1} / ${f.fotosUnidad.length}...`;
-
-        const blob = await obtenerBlobFoto(item.url);
-        if (blob) {
-          let base = limpiarNombreArchivo(item.label || `foto_${i + 1}`);
-          used[base] = (used[base] || 0) + 1;
-          if (used[base] > 1) base = `${base}_${used[base]}`;
-          folder.file(`${base}${extensionPorMime(blob)}`, blob);
-          ok++;
-        } else {
-          fail++;
+      let targetDir = null;
+      const soportaCarpetas = typeof window.showDirectoryPicker === 'function';
+      if (soportaCarpetas) {
+        try {
+          const baseHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+          targetDir = await baseHandle.getDirectoryHandle(folderName, { create: true });
+        } catch (err) {
+          if (err && err.name === 'AbortError') return; // Usuario canceló el selector
         }
       }
 
-      if (ok === 0) {
-        txt.textContent = `No se pudieron descargar las fotos de ${subFolderName} (posible bloqueo CORS o sin conexión).`;
-        return;
+      wrap.style.display = 'block';
+      let ok = 0, fail = 0;
+      const used = {};
+
+      for (let i = 0; i < f.fotosUnidad.length; i++) {
+        const item = f.fotosUnidad[i];
+        bar.style.width = `${Math.round(((i + 1) / f.fotosUnidad.length) * 100)}%`;
+        txt.textContent = `Guardando en ${folderName}: foto ${i + 1} / ${f.fotosUnidad.length}...`;
+
+        const blob = await obtenerBlobFoto(item.url);
+        if (!blob) { fail++; continue; }
+
+        let base = limpiarNombreArchivo(item.label || `foto_${i + 1}`);
+        used[base] = (used[base] || 0) + 1;
+        if (used[base] > 1) base = `${base}_${used[base]}`;
+        const fileName = `${base}${extensionPorMime(blob)}`;
+
+        if (targetDir) {
+          await escribirArchivoEnCarpeta(targetDir, fileName, blob);
+        } else {
+          dispararDescargaDirecta(blob, `${folderName}_${fileName}`);
+        }
+        ok++;
       }
 
-      const zipBlob = await zip.generateAsync({ type: 'blob' });
-      const zipFileName = `${caseName}_${subFolderName}.zip`;
-      dispararDescargaBlob(zipBlob, zipFileName);
-      txt.textContent = `ZIP descargado: ${zipFileName} (${ok} fotos${fail ? `, ${fail} no disponibles` : ''}).`;
+      txt.textContent = ok > 0
+        ? `¡Listo! Guardadas ${ok} fotos en la carpeta "${folderName}"${fail ? ` (${fail} no disponibles)` : ''}.`
+        : `No se pudieron descargar las fotos de ${folderName} (posible bloqueo CORS o sin conexión).`;
     }
 
-    async function descargarCasoCompletoZip(idEnc) {
+    async function descargarCasoACarpeta(idEnc) {
       const id = decodeURIComponent(idEnc);
       const c = CASOS.find(x => x.idCaso === id);
       if (!c) return;
-      if (typeof JSZip === 'undefined') {
-        alert('JSZip no está disponible. Verifica tu conexión o recarga la página.');
-        return;
-      }
 
       const caseName = limpiarNombreArchivo(id);
-      const zip = new JSZip();
-      const rootFolder = zip.folder(caseName);
-
-      const wrap = document.getElementById('fotoProgressWrap');
-      const txt = document.getElementById('fotoProgressText');
-      const bar = document.getElementById('fotoProgressBar');
-      wrap.style.display = 'block';
-      CANCELAR_DESCARGA_FOTOS = false;
-
-      // Calculamos total de fotos (predio + unidades) para la barra de progreso
       const fotosPredio = [...c.fotosPredioMap.values()];
       let totalFotos = fotosPredio.length;
       c.filas.forEach(f => { totalFotos += (f.fotosUnidad || []).length; });
       if (totalFotos === 0) {
-        txt.textContent = `El caso ${id} no tiene fotos para descargar.`;
+        alert(`El caso ${id} no tiene fotos para descargar.`);
         return;
       }
 
+      const wrap = document.getElementById('fotoProgressWrap');
+      const txt = document.getElementById('fotoProgressText');
+      const bar = document.getElementById('fotoProgressBar');
+
+      let caseDir = null;
+      const soportaCarpetas = typeof window.showDirectoryPicker === 'function';
+      if (soportaCarpetas) {
+        try {
+          const baseHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+          caseDir = await baseHandle.getDirectoryHandle(caseName, { create: true });
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+
+      wrap.style.display = 'block';
+      CANCELAR_DESCARGA_FOTOS = false;
       let procesadas = 0, ok = 0, fail = 0;
 
       // 1. Fotos generales del predio en subcarpeta 00_Fotos_Predio
       if (fotosPredio.length > 0) {
-        const predioFolder = rootFolder.folder('00_Fotos_Predio');
+        const predioDir = caseDir ? await caseDir.getDirectoryHandle('00_Fotos_Predio', { create: true }) : null;
         const usedP = {};
         for (let i = 0; i < fotosPredio.length; i++) {
           if (CANCELAR_DESCARGA_FOTOS) break;
           procesadas++;
           bar.style.width = `${Math.round((procesadas / totalFotos) * 100)}%`;
-          txt.textContent = `Caso ${id} — Descargando predio: ${procesadas} / ${totalFotos}...`;
-          const item = fotosPredio[i];
-          const blob = await obtenerBlobFoto(item.url);
-          if (blob) {
-            let base = limpiarNombreArchivo(item.label || `predio_${i + 1}`);
-            usedP[base] = (usedP[base] || 0) + 1;
-            if (usedP[base] > 1) base = `${base}_${usedP[base]}`;
-            predioFolder.file(`${base}${extensionPorMime(blob)}`, blob);
-            ok++;
+          txt.textContent = `Caso ${id} — Guardando predio: ${procesadas} / ${totalFotos}...`;
+
+          const blob = await obtenerBlobFoto(fotosPredio[i].url);
+          if (!blob) { fail++; continue; }
+
+          let base = limpiarNombreArchivo(fotosPredio[i].label || `predio_${i + 1}`);
+          usedP[base] = (usedP[base] || 0) + 1;
+          if (usedP[base] > 1) base = `${base}_${usedP[base]}`;
+          const fileName = `${base}${extensionPorMime(blob)}`;
+
+          if (predioDir) {
+            await escribirArchivoEnCarpeta(predioDir, fileName, blob);
           } else {
-            fail++;
+            dispararDescargaDirecta(blob, `${caseName}_Predio_${fileName}`);
           }
+          ok++;
         }
       }
 
-      // 2. Subcarpetas por subcomponente (Piso_<piso>_Pos_<posicion>)
+      // 2. Subcarpetas por subcomponente: Piso_<piso>_Pos_<posicion>
       for (let fIdx = 0; fIdx < c.filas.length; fIdx++) {
         if (CANCELAR_DESCARGA_FOTOS) break;
         const f = c.filas[fIdx];
         if (!f.fotosUnidad || !f.fotosUnidad.length) continue;
 
-        const subName = nombreCarpetaSubcomponente(f, fIdx);
-        const subFolder = rootFolder.folder(subName);
+        const subName = nombreSubcomponentePisoPos(f, fIdx);
+        const subDir = caseDir ? await caseDir.getDirectoryHandle(subName, { create: true }) : null;
         const usedU = {};
         for (let i = 0; i < f.fotosUnidad.length; i++) {
           if (CANCELAR_DESCARGA_FOTOS) break;
           procesadas++;
           bar.style.width = `${Math.round((procesadas / totalFotos) * 100)}%`;
-          txt.textContent = `Caso ${id} — ${subName}: ${procesadas} / ${totalFotos}...`;
-          const item = f.fotosUnidad[i];
-          const blob = await obtenerBlobFoto(item.url);
-          if (blob) {
-            let base = limpiarNombreArchivo(item.label || `unidad_${i + 1}`);
-            usedU[base] = (usedU[base] || 0) + 1;
-            if (usedU[base] > 1) base = `${base}_${usedU[base]}`;
-            subFolder.file(`${base}${extensionPorMime(blob)}`, blob);
-            ok++;
+          txt.textContent = `Caso ${id} — Guardando ${subName}: ${procesadas} / ${totalFotos}...`;
+
+          const blob = await obtenerBlobFoto(f.fotosUnidad[i].url);
+          if (!blob) { fail++; continue; }
+
+          let base = limpiarNombreArchivo(f.fotosUnidad[i].label || `unidad_${i + 1}`);
+          usedU[base] = (usedU[base] || 0) + 1;
+          if (usedU[base] > 1) base = `${base}_${usedU[base]}`;
+          const fileName = `${base}${extensionPorMime(blob)}`;
+
+          if (subDir) {
+            await escribirArchivoEnCarpeta(subDir, fileName, blob);
           } else {
-            fail++;
+            dispararDescargaDirecta(blob, `${caseName}_${subName}_${fileName}`);
           }
+          ok++;
         }
       }
 
-      if (ok === 0) {
-        txt.textContent = `No se pudieron descargar fotos del caso ${id} (posible bloqueo CORS o sin conexión).`;
-        return;
-      }
-
-      const zipBlob = await zip.generateAsync({ type: 'blob' });
-      const zipFileName = `Caso_${caseName}_Completo.zip`;
-      dispararDescargaBlob(zipBlob, zipFileName);
-      txt.textContent = `¡Listo! Descargado ${zipFileName} (${ok} fotos organizadas por subcomponente${fail ? `, ${fail} no disponibles` : ''}).`;
+      txt.textContent = ok > 0
+        ? `¡Listo! Guardadas ${ok} fotos en la carpeta "${caseName}" con subcarpetas por piso y posición${fail ? ` (${fail} no disponibles)` : ''}.`
+        : `No se pudieron descargar fotos del caso ${id} (posible bloqueo CORS o sin conexión).`;
     }
 
     // === RESPALDO COMPRIMIDO (ZIP) EN GOOGLE DRIVE + DESCOMPRESIÓN EN LA WEB ===

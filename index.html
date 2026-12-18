@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión PQR Operativa — Consulta por Caso v25</title>
+  <title>Gestión PQR Operativa — Consulta por Caso v26</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <style>
@@ -1299,51 +1299,73 @@ ${c.observaciones}</div>` : ''}
     }
 
     let ULTIMO_ERROR_FOTO = '';
+    async function intentarFetchBlob(targetUrl) {
+      const res = await fetch(targetUrl, { mode: 'cors' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const b = await res.blob();
+      if (!b || b.size === 0) throw new Error('Archivo vacío');
+      return b;
+    }
+
     async function obtenerBlobFoto(url) {
       ULTIMO_ERROR_FOTO = '';
+      const cleanUrl = String(url || '').trim();
+      if (!cleanUrl) return null;
+
       // 1. Primero intenta desde IndexedDB local (funciona offline al instante)
-      const localBlob = await obtenerFotoLocal(url);
+      const localBlob = await obtenerFotoLocal(cleanUrl);
       if (localBlob) return localBlob;
 
       // 2. Intenta descarga directa desde el navegador
       try {
-        const res = await fetch(url, { mode: 'cors' });
-        if (res.ok) {
-          const b = await res.blob();
-          try { await guardarFotoLocal(url, b); } catch (_) {}
-          return b;
-        } else {
-          ULTIMO_ERROR_FOTO = `Directo HTTP ${res.status}`;
-        }
+        const b = await intentarFetchBlob(cleanUrl);
+        try { await guardarFotoLocal(cleanUrl, b); } catch (_) {}
+        return b;
       } catch (e) {
-        ULTIMO_ERROR_FOTO = 'CORS/Red directo';
+        ULTIMO_ERROR_FOTO = 'Directo: ' + (e.message || 'CORS');
       }
 
-      // 3. Si el servidor bloquea CORS, usa el puente de Google Apps Script (sin bloqueo)
-      if (navigator.onLine) {
-        try {
-          const res = await fetch(API_URL + '?action=obtenerFotoBase64&url=' + encodeURIComponent(url));
-          const text = await res.text();
-          let data = null;
-          try { data = JSON.parse(text); } catch (_) {
-            ULTIMO_ERROR_FOTO = 'Apps Script no devolvió JSON (revisa permisos o nueva versión)';
-            return null;
-          }
-          if (data && data.ok && data.base64) {
-            const binStr = atob(data.base64);
-            const bytes = new Uint8Array(binStr.length);
-            for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
-            const b = new Blob([bytes], { type: data.mime || 'image/jpeg' });
-            try { await guardarFotoLocal(url, b); } catch (_) {}
-            return b;
-          } else {
-            ULTIMO_ERROR_FOTO = `Apps Script: ${(data && data.error) ? data.error : 'Sin datos'}`;
-          }
-        } catch (e) {
-          ULTIMO_ERROR_FOTO = 'Error de red hacia Apps Script: ' + (e.message || e);
-        }
-      } else {
+      if (!navigator.onLine) {
         ULTIMO_ERROR_FOTO = 'Sin conexión a internet';
+        return null;
+      }
+
+      // 3. Proxies CORS públicos (funcionan cuando formap.co bloquea IP de Apps Script)
+      const proxies = [
+        'https://corsproxy.io/?' + encodeURIComponent(cleanUrl),
+        'https://api.allorigins.win/raw?url=' + encodeURIComponent(cleanUrl)
+      ];
+      for (const pUrl of proxies) {
+        try {
+          const b = await intentarFetchBlob(pUrl);
+          try { await guardarFotoLocal(cleanUrl, b); } catch (_) {}
+          return b;
+        } catch (e) {
+          ULTIMO_ERROR_FOTO = 'Proxy: ' + (e.message || 'Error');
+        }
+      }
+
+      // 4. Último respaldo: puente de Google Apps Script
+      try {
+        const res = await fetch(API_URL + '?action=obtenerFotoBase64&url=' + encodeURIComponent(cleanUrl));
+        const text = await res.text();
+        let data = null;
+        try { data = JSON.parse(text); } catch (_) {
+          ULTIMO_ERROR_FOTO = 'Apps Script no devolvió JSON';
+          return null;
+        }
+        if (data && data.ok && data.base64) {
+          const binStr = atob(data.base64);
+          const bytes = new Uint8Array(binStr.length);
+          for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+          const b = new Blob([bytes], { type: data.mime || 'image/jpeg' });
+          try { await guardarFotoLocal(cleanUrl, b); } catch (_) {}
+          return b;
+        } else {
+          ULTIMO_ERROR_FOTO = `Apps Script: ${(data && data.error) ? data.error : 'Sin datos'}`;
+        }
+      } catch (e) {
+        ULTIMO_ERROR_FOTO = 'Error de red: ' + (e.message || e);
       }
       return null;
     }

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión PQR Operativa — Consulta por Caso v28</title>
+  <title>Gestión Operativa Multi-Proyecto — v29</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <style>
@@ -18,6 +18,8 @@
       --primary-dark: #165e3a;
       --success: #2e8b57;
       --warning: #d97706;
+      --warning-bg: #fef3c7;
+      --warning-border: #fcd34d;
       --multi: #6b46c1;
     }
     * { box-sizing: border-box; }
@@ -32,10 +34,10 @@
       background: linear-gradient(135deg, #1b4332 0%, #2d6a4f 100%);
       color: #f0fdf4;
       border-bottom: 1px solid var(--border);
-      padding: 18px 24px;
+      padding: 14px 24px;
       position: sticky;
       top: 0;
-      z-index: 30;
+      z-index: 40;
     }
     .header-inner {
       max-width: 1440px;
@@ -46,14 +48,41 @@
       justify-content: space-between;
       gap: 12px;
     }
-    h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
-    .subtitle { margin: 2px 0 0; font-size: 12.5px; color: #d8f3dc; }
-    .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    h1 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+    .subtitle { margin: 2px 0 0; font-size: 12px; color: #d8f3dc; }
+    .header-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .project-tabs {
+      display: inline-flex;
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.22);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 3px;
+    }
+    .proj-btn {
+      border: none;
+      background: transparent;
+      color: #d8f3dc;
+      padding: 6px 13px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+    .proj-btn:hover { background: rgba(255,255,255,0.14); color: #fff; }
+    .proj-btn.active { background: #ffffff; color: #1b4332; }
+
     .btn {
       border: 1px solid var(--border);
       background: var(--surface-2);
       color: var(--text);
-      padding: 9px 14px;
+      padding: 8px 13px;
       border-radius: 9px;
       font-size: 13px;
       font-weight: 600;
@@ -68,39 +97,141 @@
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-primary { background: #2d6a4f; border-color: #1b4332; color: #fff; }
     .btn-primary:hover { background: #1b4332; }
+    .btn-upload { background: #40916c; border-color: #b7e4c7; color: #fff; }
+    .btn-upload:hover { background: #52b788; }
     .btn-success { background: #40916c; border-color: #2d6a4f; color: #fff; }
     .btn-success:hover { background: #2d6a4f; }
     .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
     input[type="file"] { display: none; }
 
-    main { max-width: 1440px; margin: 20px auto; padding: 0 20px 40px; }
+    /* Menú desplegable superior */
+    .menu-wrap { position: relative; }
+    .btn-menu {
+      background: rgba(255,255,255,0.14);
+      border: 1px solid rgba(255,255,255,0.3);
+      color: #ffffff;
+    }
+    .btn-menu:hover { background: rgba(255,255,255,0.25); }
+    .menu-dropdown {
+      display: none;
+      position: absolute;
+      right: 0;
+      top: calc(100% + 8px);
+      width: 260px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 14px 32px rgba(22,46,30,0.22);
+      padding: 8px;
+      z-index: 60;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .menu-dropdown.open { display: flex; }
+    .menu-badges {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding: 4px 6px 8px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 4px;
+    }
+    .menu-item {
+      width: 100%;
+      text-align: left;
+      justify-content: flex-start;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .menu-item:hover:not(:disabled) { background: var(--surface-2); border-color: var(--border); }
+    .menu-item:disabled { opacity: 0.45; cursor: not-allowed; }
+    .menu-item.danger { color: #991b1b; }
+    .menu-item.danger:hover:not(:disabled) { background: #fef2f2; border-color: #fca5a5; }
+
+    main { max-width: 1440px; margin: 18px auto; padding: 0 20px 40px; }
 
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-      gap: 14px;
-      margin-bottom: 18px;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
     }
     .kpi {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 16px;
+      padding: 14px 16px;
     }
-    .kpi-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-    .kpi-val { font-size: 28px; font-weight: 800; margin-top: 4px; color: #1b4332; }
-    .kpi-sub { font-size: 11.5px; color: var(--primary); margin-top: 4px; }
+    .kpi.kpi-pend {
+      background: #fffbeb;
+      border-color: var(--warning-border);
+    }
+    .kpi-label { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
+    .kpi-val { font-size: 27px; font-weight: 800; margin-top: 3px; color: #1b4332; }
+    .kpi.kpi-pend .kpi-val { color: #b45309; }
+    .kpi-sub { font-size: 11.5px; color: var(--primary); margin-top: 3px; }
+    .kpi.kpi-pend .kpi-sub { color: #92400e; }
+
+    /* Panel comparativa de gestores */
+    .gestor-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+    }
+    .gestor-panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      gap: 10px;
+    }
+    .gestor-panel-title { font-size: 13px; font-weight: 700; color: #1b4332; }
+    .gestor-stats-wrap { margin-top: 10px; overflow-x: auto; }
+    .gestor-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .gestor-table th {
+      background: #e2ede4;
+      color: #1b4332;
+      padding: 7px 10px;
+      text-align: left;
+      font-weight: 700;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .gestor-table td {
+      padding: 7px 10px;
+      border-bottom: 1px solid #e7f0e9;
+      white-space: nowrap;
+    }
+    .progress-mini {
+      width: 78px;
+      height: 7px;
+      background: #e6f0e8;
+      border-radius: 999px;
+      overflow: hidden;
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+    .progress-mini > span { display: block; height: 100%; background: var(--primary); }
 
     .quick-dates {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 8px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
     .btn-quick {
-      padding: 7px 14px;
-      font-size: 13px;
+      padding: 6px 13px;
+      font-size: 12.5px;
       border-radius: 999px;
       border: 1px solid var(--border);
       background: var(--surface);
@@ -110,23 +241,20 @@
       transition: 0.15s ease;
     }
     .btn-quick:hover { background: var(--surface-2); }
-    .btn-quick.active {
-      background: var(--primary);
-      color: #ffffff;
-      border-color: var(--primary-dark);
-    }
+    .btn-quick.active { background: var(--primary); color: #ffffff; border-color: var(--primary-dark); }
+
     .filters {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 14px;
+      padding: 12px;
       display: grid;
-      grid-template-columns: 2.2fr 1.2fr 1.2fr auto;
+      grid-template-columns: 2fr 1.1fr 1.1fr 1.1fr auto;
       gap: 8px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
       align-items: center;
     }
-    @media (max-width: 900px) {
+    @media (max-width: 980px) {
       .filters { grid-template-columns: 1fr 1fr; }
     }
     .input, select {
@@ -134,9 +262,9 @@
       background: var(--bg);
       border: 1px solid var(--border);
       color: var(--text);
-      padding: 9px 11px;
+      padding: 8px 10px;
       border-radius: 8px;
-      font-size: 13px;
+      font-size: 12.5px;
     }
     .input:focus, select:focus { outline: none; border-color: var(--primary); }
 
@@ -145,6 +273,7 @@
       border: 1px solid var(--border);
       border-radius: 12px;
       overflow: hidden;
+      overflow-x: auto;
     }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     thead th {
@@ -152,7 +281,7 @@
       background: #e2ede4;
       color: #1b4332;
       font-weight: 600;
-      padding: 11px 12px;
+      padding: 10px 12px;
       border-bottom: 1px solid var(--border);
       white-space: nowrap;
     }
@@ -162,8 +291,8 @@
       transition: background 0.12s ease;
     }
     tbody tr.caso-row:hover { background: rgba(45, 106, 79, 0.07); }
-    tbody td { padding: 11px 12px; vertical-align: middle; }
-    .caso-id { font-weight: 800; color: var(--primary); font-size: 14px; }
+    tbody td { padding: 10px 12px; vertical-align: middle; }
+    .caso-id { font-weight: 800; color: var(--primary); font-size: 13.5px; }
     .meta { font-size: 11.5px; color: var(--muted); }
 
     .badge {
@@ -176,13 +305,14 @@
     }
     .badge-blue { background: #e0f2fe; color: #075985; border: 1px solid #bae6fd; }
     .badge-green { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .badge-warn { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
     .badge-multi { background: #f3e8ff; color: #6b21a8; border: 1px solid #d8b4fe; }
 
     tr.detail-row { background: #f4f9f5; border-bottom: 1px solid var(--border); }
     .detail-box { padding: 16px 18px; }
     .case-summary-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
       gap: 10px;
       background: var(--surface);
       border: 1px solid var(--border);
@@ -206,7 +336,7 @@
     .sub-table th { background: #e2ede4; color: #1b4332; font-weight: 700; padding: 8px 9px; border: 1px solid var(--border); text-align: left; }
     .sub-table td { padding: 7px 9px; border: 1px solid var(--border); vertical-align: top; }
 
-    .empty { text-align: center; padding: 56px 20px; color: var(--muted); }
+    .empty { text-align: center; padding: 52px 20px; color: var(--muted); }
     .empty h3 { color: var(--text); margin-bottom: 8px; }
 
     .modal-backdrop {
@@ -224,7 +354,7 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 14px;
-      width: min(980px, 100%);
+      width: min(1040px, 100%);
       max-height: 90vh;
       display: flex;
       flex-direction: column;
@@ -238,12 +368,13 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 10px;
     }
     .modal-body { padding: 18px; overflow-y: auto; }
     .photo-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-      gap: 12px;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 14px;
     }
     .photo-card {
       background: var(--bg);
@@ -253,16 +384,29 @@
       display: flex;
       flex-direction: column;
     }
+    .photo-card-title {
+      padding: 7px 10px;
+      background: #e2ede4;
+      color: #1b4332;
+      font-size: 11px;
+      font-weight: 700;
+      border-bottom: 1px solid var(--border);
+      line-height: 1.3;
+    }
+    .photo-card-title.principal {
+      background: #dbeafe;
+      color: #1e40af;
+    }
     .photo-card img {
       width: 100%;
-      height: 155px;
+      height: 160px;
       object-fit: cover;
       cursor: zoom-in;
       background: #e6f0e8;
     }
     .photo-card .photo-info {
-      padding: 8px 10px;
-      font-size: 11.5px;
+      padding: 7px 10px;
+      font-size: 11px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -285,19 +429,33 @@
   <header>
     <div class="header-inner">
       <div>
-        <h1>Gestión PQR Operativa — Consulta por Caso</h1>
-        <p class="subtitle">Solo COMPLETADO · Vista centrada en ID CASO con descripción y subcomponentes</p>
+        <h1>Gestión Operativa Multi-Proyecto</h1>
+        <p class="subtitle" id="projectSubtitle">Proyecto activo: PQR · Ejecutados y Pendientes</p>
       </div>
-      <div class="actions">
-        <span class="badge badge-green" id="netBadge">En línea</span>
-        <span class="badge badge-blue" id="apiBadge">Verificando conexión...</span>
-        <label class="btn btn-primary" for="excelInput">Subir Excel (.xlsx)</label>
+      <div class="header-controls">
+        <div class="project-tabs" role="tablist" aria-label="Selector de proyecto">
+          <button type="button" class="proj-btn active" data-proj="PQR">PQR</button>
+          <button type="button" class="proj-btn" data-proj="CENSO">Censo</button>
+          <button type="button" class="proj-btn" data-proj="ORIENTACION">Orientación</button>
+        </div>
+
+        <label class="btn btn-upload" for="excelInput">Subir Excel (.xlsx)</label>
         <input type="file" id="excelInput" accept=".xlsx,.xls" />
-        <button class="btn" id="btnSync" disabled>Registrar carga en Sheets</button>
-        <button class="btn btn-success" id="btnExport" disabled>Exportar Resumen</button>
-        <button class="btn btn-success" id="btnDriveZip" disabled title="Comprime y respalda por caso en tu Google Drive (Fotos_PQR_Respaldo)">Respaldar Fotos en Drive (ZIP)</button>
-        <button class="btn btn-primary" id="btnCacheFotos" disabled title="Descarga y guarda las fotos en este dispositivo para verlas sin internet">Descargar Fotos Offline</button>
-        <button class="btn" id="btnClearDB" style="border-color:#fca5a5;color:#991b1b;background:#fef2f2;" title="Borrar todos los registros guardados en este navegador">Limpiar Base</button>
+
+        <div class="menu-wrap">
+          <button type="button" class="btn btn-menu" id="btnToggleMenu">Menú ▾</button>
+          <div class="menu-dropdown" id="topMenu">
+            <div class="menu-badges">
+              <span class="badge badge-green" id="netBadge">En línea</span>
+              <span class="badge badge-blue" id="apiBadge">Verificando...</span>
+            </div>
+            <button type="button" class="menu-item" id="btnSync" disabled>Registrar carga en Sheets</button>
+            <button type="button" class="menu-item" id="btnExport" disabled>Exportar Resumen (.xlsx)</button>
+            <button type="button" class="menu-item" id="btnDriveZip" disabled>Respaldar Fotos en Drive (ZIP)</button>
+            <button type="button" class="menu-item" id="btnCacheFotos" disabled>Descargar Fotos Offline</button>
+            <button type="button" class="menu-item danger" id="btnClearDB">Limpiar Base Local</button>
+          </div>
+        </div>
       </div>
     </div>
   </header>
@@ -307,22 +465,22 @@
       <div class="kpi">
         <div class="kpi-label">Casos Ejecutados</div>
         <div class="kpi-val" id="kpiCasos">0</div>
-        <div class="kpi-sub">ID CASO únicos (COMPLETADO)</div>
+        <div class="kpi-sub">COMPLETADO</div>
+      </div>
+      <div class="kpi kpi-pend">
+        <div class="kpi-label">Casos Pendientes</div>
+        <div class="kpi-val" id="kpiPendientes">0</div>
+        <div class="kpi-sub" id="kpiPendSub">Por ejecutar</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Predios terrenos</div>
-        <div class="kpi-val" id="kpiPredios">0</div>
-        <div class="kpi-sub">normalizarDireccionBasePredio()</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label">Contratos Ejecutados</div>
+        <div class="kpi-label">Contratos Únicos</div>
         <div class="kpi-val" id="kpiContratos">0</div>
-        <div class="kpi-sub">CONTRATO-UNIDADES únicos</div>
+        <div class="kpi-sub">En la vista actual</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Subcomponentes Ingresados</div>
+        <div class="kpi-label">Subcomponentes / Registros</div>
         <div class="kpi-val" id="kpiUnidades">0</div>
-        <div class="kpi-sub">Total de subcomponentes (COMPLETADO)</div>
+        <div class="kpi-sub" id="kpiUnidSub">Filtrados actualmente</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Multiunidades</div>
@@ -331,30 +489,60 @@
       </div>
     </div>
 
+    <div class="gestor-panel" id="gestorPanel">
+      <div class="gestor-panel-head" onclick="toggleGestorPanel()">
+        <span class="gestor-panel-title" id="gestorPanelTitle">▸ Comparativa de Gestores (0 gestores)</span>
+        <span class="meta" id="gestorPanelSummary">Ejecutados · Pendientes · % Avance · Prom. tiempo entre casos</span>
+      </div>
+      <div class="gestor-stats-wrap" id="gestorStatsWrap" style="display:none;">
+        <table class="gestor-table">
+          <thead>
+            <tr>
+              <th>Gestor</th>
+              <th>Ejecutados</th>
+              <th>Pendientes</th>
+              <th>Total</th>
+              <th>% Avance</th>
+              <th>Subcomp. (UH)</th>
+              <th>Multiunidades</th>
+              <th>Prom. tiempo entre casos</th>
+            </tr>
+          </thead>
+          <tbody id="tbodyGestores"></tbody>
+        </table>
+      </div>
+    </div>
+
     <div class="quick-dates">
       <button type="button" class="btn-quick" id="btnHoy">Hoy</button>
       <button type="button" class="btn-quick" id="btnAyer">Ayer</button>
       <button type="button" class="btn-quick active" id="btnTodosDias">Todos los días</button>
       <span class="meta" style="margin-left:8px;font-weight:600;">Rango de fechas:</span>
-      <input type="date" id="fDia" class="input" style="width:auto;padding:6px 10px;" title="Fecha inicial (Desde)" />
+      <input type="date" id="fDia" class="input" style="width:auto;padding:5px 9px;" title="Fecha inicial (Desde)" />
       <span class="meta">a</span>
-      <input type="date" id="fDiaHasta" class="input" style="width:auto;padding:6px 10px;" title="Fecha final (Hasta)" />
+      <input type="date" id="fDiaHasta" class="input" style="width:auto;padding:5px 9px;" title="Fecha final (Hasta)" />
     </div>
 
     <div class="filters">
-      <input type="text" id="qSearch" class="input" placeholder="Buscar por ID CASO, contrato, dirección, barrio o medidor..." />
+      <input type="text" id="qSearch" class="input" placeholder="Buscar por ID, contrato, dirección, barrio o medidor..." />
+      <select id="fEstado">
+        <option value="">Todos los Estados</option>
+        <option value="COMPLETADO">Ejecutados (Completado)</option>
+        <option value="PENDIENTE">Pendientes</option>
+      </select>
       <select id="fFunc"><option value="">Todos los Gestores</option></select>
       <select id="fMotivo"><option value="">Todos los Motivos</option></select>
       <button class="btn" id="btnSoloMulti">Solo Multiunidades</button>
     </div>
 
     <div class="status-bar">
-      <span id="statusBar">Esperando archivo Excel consolidado...</span>
+      <span id="statusBar">Esperando archivo Excel (PQR, Censo u Orientación)...</span>
       <span id="syncStatus"></span>
     </div>
+
     <div id="fotoProgressWrap" style="display:none;position:fixed;bottom:20px;right:20px;z-index:9999;width:min(420px, calc(100vw - 40px));background:var(--surface);border:2px solid var(--primary);box-shadow:0 12px 30px rgba(22,46,30,0.28);border-radius:12px;padding:12px 16px;">
       <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:6px;">
-        <strong id="fotoProgressText">Preparando descarga de fotos...</strong>
+        <strong id="fotoProgressText">Preparando...</strong>
         <div style="display:flex;gap:6px;">
           <button class="btn btn-sm" id="btnCancelFotos" style="padding:2px 8px;">Detener</button>
           <button class="btn btn-sm" type="button" onclick="document.getElementById('fotoProgressWrap').style.display='none'" style="padding:2px 8px;">✕</button>
@@ -369,15 +557,15 @@
       <table>
         <thead>
           <tr>
-            <th style="width:46px;text-align:center;">#</th>
+            <th style="width:44px;text-align:center;">#</th>
             <th>ID Caso</th>
+            <th>Estado</th>
             <th>Fecha Ejecución</th>
             <th>Tiempo entre Casos</th>
             <th>Dirección / Barrio</th>
-            <th>Contrato Caso</th>
-            <th>Contratos</th>
+            <th>Contrato</th>
             <th>Subcomp. (UH)</th>
-            <th>Multiunidades</th>
+            <th>Tipo</th>
             <th>Ruta / Gestor</th>
             <th>Fotos</th>
           </tr>
@@ -386,7 +574,7 @@
           <tr>
             <td colspan="11" class="empty">
               <h3>Aún no has cargado un archivo Excel</h3>
-              <p>Haz clic en <strong>Subir Excel (.xlsx)</strong> y selecciona tu archivo <em>Informe Consolidado PQR y Unidades</em>.</p>
+              <p>Haz clic en <strong>Subir Excel (.xlsx)</strong>. El sistema reconoce automáticamente si es <strong>PQR</strong>, <strong>Censo</strong> u <strong>Orientación</strong>.</p>
             </td>
           </tr>
         </tbody>
@@ -409,6 +597,29 @@
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbwUMSEb6zEtGk0nWyD1WRSqfGsNEY39EBNZmbo6TWyUdcYswb1UtqF9ylSJaK8Bc0pX/exec";
 
+    // Menú desplegable superior
+    const btnToggleMenu = document.getElementById('btnToggleMenu');
+    const topMenu = document.getElementById('topMenu');
+    btnToggleMenu.addEventListener('click', (e) => {
+      e.stopPropagation();
+      topMenu.classList.toggle('open');
+    });
+    document.addEventListener('click', (e) => {
+      if (!topMenu.contains(e.target) && e.target !== btnToggleMenu) {
+        topMenu.classList.remove('open');
+      }
+    });
+
+    // Panel de comparativa de gestores
+    let GESTOR_PANEL_ABIERTO = false;
+    function toggleGestorPanel() {
+      GESTOR_PANEL_ABIERTO = !GESTOR_PANEL_ABIERTO;
+      const wrap = document.getElementById('gestorStatsWrap');
+      wrap.style.display = GESTOR_PANEL_ABIERTO ? 'block' : 'none';
+      const title = document.getElementById('gestorPanelTitle');
+      title.textContent = (GESTOR_PANEL_ABIERTO ? '▾ ' : '▸ ') + title.textContent.replace(/^[▸▾]\s*/, '');
+    }
+
     async function verificarConexion() {
       const badge = document.getElementById('apiBadge');
       try {
@@ -425,6 +636,12 @@
       }
     }
     verificarConexion();
+
+    function limpiarTexto(v) {
+      const s = String(v ?? '').trim();
+      if (!s || /^NO APLICA$/i.test(s)) return '';
+      return s;
+    }
 
     function normalizarDireccionBasePredio(dirRaw) {
       if (!dirRaw) return 'SIN DIRECCION';
@@ -448,15 +665,11 @@
       return tokens.length >= 4 ? tokens.slice(0, 4).join(' ') : (s || 'SIN DIRECCION');
     }
 
-    function buscarContratosEsquineros() { return []; }
-
     function formatearFechaExcel(val) {
       if (val === null || val === undefined || val === '') return '-';
       const s = String(val).trim();
-      if (!s) return '-';
-      // Si ya viene como texto de fecha (ej. 2026-10-03 12:59:09 o 03/10/2026 ...)
+      if (!s || /^NO APLICA$/i.test(s)) return '-';
       if (/[\/-]/.test(s)) return s;
-      // Si es número serial de Excel (ej. 46298.541076)
       const num = Number(s);
       if (!Number.isNaN(num) && num > 25000 && num < 80000) {
         const utcDays = Math.floor(num - 25569);
@@ -483,7 +696,6 @@
       const texto = formatearFechaExcel(rawVal);
       if (!texto || texto === '-') return { texto: '-', dia: '', ts: 0 };
 
-      // Formato ISO: YYYY-MM-DD HH:mm:ss (AM/PM opcional)
       let m = texto.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(A\.?\s*M\.?|P\.?\s*M\.?))?)?/i);
       if (m) {
         const [, y, mo, d, hh = '00', mm = '00', ss = '00', ampm = ''] = m;
@@ -492,7 +704,6 @@
         return { texto, dia: `${y}-${mo}-${d}`, ts };
       }
 
-      // Formato DD/MM/YYYY HH:mm:ss (AM/PM opcional) o DD-MM-YYYY
       m = texto.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(A\.?\s*M\.?|P\.?\s*M\.?))?)?/i);
       if (m) {
         const [, d, mo, y, hh = '00', mm = '00', ss = '00', ampm = ''] = m;
@@ -507,13 +718,10 @@
       return { texto, dia: '', ts: Number.isNaN(fallback) ? 0 : fallback };
     }
 
-
-
-
     function extraerNumeroPiso(val) {
       if (val === null || val === undefined) return Number.MAX_SAFE_INTEGER;
       const s = String(val).trim().toUpperCase();
-      if (!s || s === '-') return Number.MAX_SAFE_INTEGER;
+      if (!s || s === '-' || s === 'NO APLICA') return Number.MAX_SAFE_INTEGER;
       if (/SOTANO|SÓTANO|SUBSOLO/i.test(s)) return -1;
       if (/SEMISOTANO|SEMISÓTANO/i.test(s)) return -0.5;
       if (/PLANTA\s*BAJA|PB|LOCAL/i.test(s)) return 0;
@@ -549,15 +757,14 @@
       return `${horas} h ${mins} min`;
     }
 
-
-    // === PERSISTENCIA LOCAL (IndexedDB) + ANTI-DUPLICADOS ===
-    const DB_NAME = 'PQR_Ejecucion_DB_v1';
-    const STORE_NAME = 'registros_completados';
+    // === PERSISTENCIA LOCAL (IndexedDB) + MULTI-PROYECTO ===
+    const DB_NAME = 'PQR_MultiProyecto_DB_v2';
+    const STORE_NAME = 'registros';
     const PHOTO_STORE = 'fotos_blob';
 
     function openDB() {
       return new Promise((resolve, reject) => {
-        const req = indexedDB.open(DB_NAME, 2);
+        const req = indexedDB.open(DB_NAME, 1);
         req.onupgradeneeded = (e) => {
           const db = e.target.result;
           if (!db.objectStoreNames.contains(STORE_NAME)) {
@@ -591,9 +798,7 @@
           req.onsuccess = () => resolve(req.result ? req.result.blob : null);
           req.onerror = () => resolve(null);
         });
-      } catch (e) {
-        return null;
-      }
+      } catch (e) { return null; }
     }
 
     async function contarFotosLocales() {
@@ -605,9 +810,7 @@
           req.onsuccess = () => resolve(req.result || 0);
           req.onerror = () => resolve(0);
         });
-      } catch (e) {
-        return 0;
-      }
+      } catch (e) { return 0; }
     }
 
     async function borrarFotosLocales() {
@@ -621,17 +824,18 @@
     }
 
     function generarClaveUnica(row) {
+      const proj = String(row.proyecto || 'PQR').toUpperCase();
       const idCaso = String(row.idCaso || 'SIN_CASO').trim().toUpperCase();
       const idSub = String(row.idSubcomponente || '').trim().toUpperCase();
-      if (idSub && idSub !== '-') {
-        return `${idCaso}||SUB:${idSub}`;
+      if (idSub && idSub !== '-' && idSub !== 'NO APLICA') {
+        return `${proj}||${idCaso}||SUB:${idSub}`;
       }
       const cont = String(row.contratoUnidad || '').trim().toUpperCase();
       const piso = String(row.piso || '').trim().toUpperCase();
       const pos = String(row.posicion || '').trim().toUpperCase();
       const med = String(row.serialMedidor || row.medidor || '').trim().toUpperCase();
       const fecha = String(row.fechaDia || '').trim();
-      return `${idCaso}||C:${cont}||P:${piso}||POS:${pos}||M:${med}||F:${fecha}`;
+      return `${proj}||${idCaso}||C:${cont}||P:${piso}||POS:${pos}||M:${med}||F:${fecha}`;
     }
 
     async function cargarBaseLocal() {
@@ -639,15 +843,11 @@
         const db = await openDB();
         return await new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_NAME, 'readonly');
-          const store = tx.objectStore(STORE_NAME);
-          const req = store.getAll();
+          const req = tx.objectStore(STORE_NAME).getAll();
           req.onsuccess = () => resolve(req.result || []);
           req.onerror = () => reject(req.error);
         });
-      } catch (e) {
-        console.warn('No se pudo leer IndexedDB:', e);
-        return [];
-      }
+      } catch (e) { return []; }
     }
 
     async function guardarRegistrosEnLocal(registros) {
@@ -672,23 +872,60 @@
       });
     }
 
+    // === ESTADO GLOBAL ===
     let ALL_ROWS = [];
     let CASOS = [];
+    let PROYECTO_ACTIVO = 'PQR';
     let SOLO_MULTI = false;
     let EXPANDIDOS = new Set();
     let ULTIMO_RESUMEN = null;
     let ULTIMO_ARCHIVO = '';
 
+    const NOMBRE_PROYECTO = {
+      PQR: 'PQR',
+      CENSO: 'Censo',
+      ORIENTACION: 'Orientación'
+    };
+
+    function cambiarProyecto(proj) {
+      PROYECTO_ACTIVO = proj;
+      document.querySelectorAll('.proj-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.proj === proj);
+      });
+      document.getElementById('projectSubtitle').textContent = `Proyecto activo: ${NOMBRE_PROYECTO[proj] || proj} · Ejecutados y Pendientes`;
+      EXPANDIDOS.clear();
+      poblarFiltros();
+      recalcularYRenderizar();
+    }
+
+    document.querySelectorAll('.proj-btn').forEach(btn => {
+      btn.addEventListener('click', () => cambiarProyecto(btn.dataset.proj));
+    });
+
+    // Detección automática del tipo de Excel (PQR / CENSO / ORIENTACIÓN)
+    function detectarProyectoPorHeaders(headers, sheetName = '') {
+      const hUp = headers.map(h => String(h || '').toUpperCase().trim());
+      const sUp = String(sheetName || '').toUpperCase();
+      if (hUp.some(h => h.includes('ID ORIENTACIÓN') || h.includes('ID ORIENTACION') || h === 'ORIENTACIÓN' || h === 'ORIENTACION') || sUp.includes('ORIENTA')) {
+        return 'ORIENTACION';
+      }
+      if (hUp.some(h => h.includes('AMARRE GESTOR') || h.includes('UNIDADES  TERRENO') || h.includes('UNIDADES TERRENO') || h.includes('CONSULTA MEDIDOR')) || sUp.includes('CENSO')) {
+        return 'CENSO';
+      }
+      return 'PQR';
+    }
+
     document.getElementById('excelInput').addEventListener('change', async (e) => {
       const file = e.target.files[0];
       if (!file) return;
       ULTIMO_ARCHIVO = file.name;
-      document.getElementById('statusBar').textContent = `Leyendo ${file.name} (incluyendo hipervínculos de fotos)...`;
+      document.getElementById('statusBar').textContent = `Leyendo ${file.name}...`;
       document.getElementById('syncStatus').textContent = '';
 
       const buf = await file.arrayBuffer();
       const wb = XLSX.read(buf, { type: 'array', cellStyles: true, cellNF: true, cellText: true });
-      const ws = wb.Sheets[wb.SheetNames[0]];
+      const sheetName = wb.SheetNames[0];
+      const ws = wb.Sheets[sheetName];
       const range = XLSX.utils.decode_range(ws['!ref']);
 
       const headers = [];
@@ -700,18 +937,30 @@
         headers.push(name);
       }
 
-      const fotoPredioHeaders = headers.filter(h => /FOTO FACHADA|FOTO PANORAMICA|FOTO NOMENCLATURA|FOTO RCD|FIRMA DEL CLIENTE/i.test(h));
+      const proyectoDetectado = detectarProyectoPorHeaders(headers, sheetName);
+
+      const fotoPredioHeaders = headers.filter(h =>
+        /FOTO FACHADA|FOTO PANORAMICA|FOTO NOMENCLATURA|FOTO RCD|FIRMA DEL CLIENTE|FOTO FACTURA|EVIDENCIA VOLANTE/i.test(h)
+      );
       const fotoUnidadHeaders = headers.filter(h => /FOTO MEDIDOR|FOTO UNIDAD/i.test(h));
 
-      const getVal = (r, colName) => {
-        const c = headers.indexOf(colName);
+      const findHeaderIdx = (...candidates) => {
+        for (const cand of candidates) {
+          const i = headers.indexOf(cand);
+          if (i >= 0) return i;
+        }
+        return -1;
+      };
+
+      const getVal = (r, ...colNames) => {
+        const c = findHeaderIdx(...colNames);
         if (c < 0) return '';
         const cell = ws[XLSX.utils.encode_cell({ r, c })];
         return cell ? String(cell.v ?? '').trim() : '';
       };
 
-      const getValFormatted = (r, colName) => {
-        const c = headers.indexOf(colName);
+      const getValFormatted = (r, ...colNames) => {
+        const c = findHeaderIdx(...colNames);
         if (c < 0) return '';
         const cell = ws[XLSX.utils.encode_cell({ r, c })];
         if (!cell) return '';
@@ -734,105 +983,205 @@
 
       for (let r = range.s.r + 1; r <= range.e.r; r++) {
         totalFilas++;
-        if (getVal(r, 'ESTADO EQUIPO PRINCIPAL').toUpperCase() !== 'COMPLETADO') continue;
+        const estadoRaw = getVal(r, 'ESTADO EQUIPO PRINCIPAL').toUpperCase();
+        const estado = estadoRaw.includes('COMPLET') ? 'COMPLETADO' : (estadoRaw ? 'PENDIENTE' : 'PENDIENTE');
 
-        const dirOrig = getVal(r, 'DIRECCIÓN') || getVal(r, 'DIRECCION');
         const fotosPredio = [];
-        fotoPredioHeaders.forEach(h => { const u = getLink(r, h); if (u) fotosPredio.push({ label: h, url: u }); });
-        const fotosUnidad = [];
-        fotoUnidadHeaders.forEach(h => { const u = getLink(r, h); if (u) fotosUnidad.push({ label: h, url: u }); });
-
-        const _fi = parseFechaInfo(getValFormatted(r, 'FECHA Y HORA GESTION'));
-        parsed.push({
-          idCaso: getVal(r, 'ID CASO') || 'SIN_CASO',
-          idSubcomponente: getVal(r, 'ID SUBCOMPONENTE'),
-          contratoCaso: getVal(r, 'CONTRATO-CASO'),
-          contratoUnidad: (getVal(r, 'CONTRATO-UNIDADES') || getVal(r, 'CONTRATO-CASO')).toUpperCase(),
-          piso: getVal(r, 'PISO'),
-          posicion: getVal(r, 'POSICIÓN') || getVal(r, 'POSICION'),
-          dirOrig,
-          dirBase: normalizarDireccionBasePredio(dirOrig),
-          barrio: getVal(r, 'BARRIO'),
-          motivo: getVal(r, 'MOTIVO SOLICITUD'),
-          descripcionMotivo: getVal(r, 'DESCRIPCIÓN MOTIVO') || getVal(r, 'DESCRIPCION MOTIVO'),
-          resultado: getVal(r, 'RESULTADO DETALLE'),
-          observaciones: getVal(r, 'OBSERVACIONES'),
-          fechaGestion: _fi.texto,
-          fechaDia: _fi.dia,
-          fechaTs: _fi.ts,
-          medidor: getVal(r, 'MEDIDOR'),
-          serialMedidor: getVal(r, 'SERIAL MEDIDOR'),
-          estadoUnidad: getVal(r, 'ESTADO UNIDAD'),
-          actividad: getVal(r, 'ACTIVIDAD ECONÓMICA') || getVal(r, 'ACTIVIDAD ECONOMICA'),
-          subactividad: getVal(r, 'SUBACTIVIDAD ECONÓMICA') || getVal(r, 'SUBACTIVIDAD ECONOMICA'),
-          trabajo: getVal(r, 'TRABAJO'),
-          ruta: getVal(r, 'RUTA'),
-          funcionario: getVal(r, 'NOMBRE FUNCIONARIO'),
-          lat: getVal(r, 'LATITUD PADRE'),
-          lng: getVal(r, 'LONGITUD PADRE'),
-          fotosPredio,
-          fotosUnidad
+        fotoPredioHeaders.forEach(h => {
+          const u = getLink(r, h);
+          if (u) fotosPredio.push({ label: h, url: u, tipo: 'principal' });
         });
+        const fotosUnidad = [];
+        fotoUnidadHeaders.forEach(h => {
+          const u = getLink(r, h);
+          if (u) fotosUnidad.push({ label: h, url: u, tipo: 'unidad' });
+        });
+
+        let rowObj = null;
+        if (proyectoDetectado === 'ORIENTACION') {
+          const dirOrig = getVal(r, 'DIRECCIÓN VEOLIA', 'DIRECCION VEOLIA', 'DIRECCIÓN', 'DIRECCION');
+          const _fi = parseFechaInfo(getValFormatted(r, 'FECHA Y HORA GESTION') || getValFormatted(r, 'FECHA CREACION'));
+          const cont = limpiarTexto(getVal(r, 'CONTRATO DIRECTA')) || limpiarTexto(getVal(r, 'CONTRATO OPEN')) || limpiarTexto(getVal(r, 'CONTRATO ASOCIADO'));
+          rowObj = {
+            proyecto: 'ORIENTACION',
+            estado,
+            idCaso: getVal(r, 'ID ORIENTACIÓN', 'ID ORIENTACION', 'EQUIPOID PRINCIPAL', 'NOMBRE EQUIPO PADRE') || 'SIN_CASO',
+            idSubcomponente: getVal(r, 'EQUIPOID PRINCIPAL', 'ID ORIENTACIÓN'),
+            contratoCaso: cont,
+            contratoUnidad: cont.toUpperCase(),
+            piso: 'Principal',
+            posicion: '1',
+            dirOrig,
+            dirBase: normalizarDireccionBasePredio(dirOrig),
+            barrio: getVal(r, 'BARRIO'),
+            motivo: limpiarTexto(getVal(r, 'ORIENTACIÓN', 'ORIENTACION')) || limpiarTexto(getVal(r, 'CLASE DE USO')),
+            descripcionMotivo: [limpiarTexto(getVal(r, 'CONDICIONES PREDIO')), limpiarTexto(getVal(r, 'MODALIDAD FACTURACIÓN'))].filter(Boolean).join(' · '),
+            resultado: [limpiarTexto(getVal(r, 'RESULTADO')), limpiarTexto(getVal(r, 'DETALLE RESULTADO'))].filter(Boolean).join(' — '),
+            observaciones: limpiarTexto(getVal(r, 'OBSERVACIONES')),
+            fechaGestion: _fi.texto,
+            fechaDia: _fi.dia,
+            fechaTs: _fi.ts,
+            medidor: limpiarTexto(getVal(r, 'MEDIDOR VISIBLE')),
+            serialMedidor: limpiarTexto(getVal(r, 'SERIAL MEDIDOR')),
+            estadoUnidad: limpiarTexto(getVal(r, 'ESTADO SERVICIO CONJUNTO')) || estado,
+            actividad: limpiarTexto(getVal(r, 'CLASE DE USO')),
+            subactividad: limpiarTexto(getVal(r, 'USO ACTUAL')),
+            trabajo: getVal(r, 'TRABAJO'),
+            ruta: getVal(r, 'RUTA'),
+            funcionario: getVal(r, 'NOMBRE FUNCIONARIO'),
+            lat: getVal(r, 'LATITUD PADRE'),
+            lng: getVal(r, 'LONGITUD PADRE'),
+            fotosPredio,
+            fotosUnidad
+          };
+        } else if (proyectoDetectado === 'CENSO') {
+          const dirOrig = getVal(r, 'DIRECCIÓN', 'DIRECCION', 'DIRECCIÓN ACTUAL');
+          const _fi = parseFechaInfo(getValFormatted(r, 'FECHA Y HORA GESTION') || getValFormatted(r, 'FECHA Y HORA GESTION SUBCOMPONENTE') || getValFormatted(r, 'FECHA CREACIÓN'));
+          const cont = limpiarTexto(getVal(r, 'CONTRATO')) || limpiarTexto(getVal(r, 'PRODUCTO'));
+          rowObj = {
+            proyecto: 'CENSO',
+            estado,
+            idCaso: getVal(r, 'EQUIPOID PRINCIPAL', 'PRODUCTO', 'NOMBRE EQUIPO PADRE') || 'SIN_CASO',
+            idSubcomponente: limpiarTexto(getVal(r, 'ID SUBCOMPONENTE')) || getVal(r, 'EQUIPOID PRINCIPAL'),
+            contratoCaso: cont,
+            contratoUnidad: cont.toUpperCase(),
+            piso: limpiarTexto(getVal(r, 'PISO')),
+            posicion: limpiarTexto(getVal(r, 'POSICIÓN', 'POSICION')),
+            dirOrig,
+            dirBase: normalizarDireccionBasePredio(dirOrig),
+            barrio: limpiarTexto(getVal(r, 'BARRIO ACTUAL')) || getVal(r, 'BARRIO'),
+            motivo: limpiarTexto(getVal(r, 'TIPO DE FORMULARIO')) || limpiarTexto(getVal(r, 'CLASE DE USO')),
+            descripcionMotivo: limpiarTexto(getVal(r, 'MOTIVO: ADICIÓN UNIDAD')),
+            resultado: limpiarTexto(getVal(r, 'ESTADO UNIDAD')) || estado,
+            observaciones: limpiarTexto(getVal(r, 'OBSERVACIONES')),
+            fechaGestion: _fi.texto,
+            fechaDia: _fi.dia,
+            fechaTs: _fi.ts,
+            medidor: limpiarTexto(getVal(r, 'MEDIDOR VISIBLE')),
+            serialMedidor: limpiarTexto(getVal(r, 'SERIAL MEDIDOR')),
+            estadoUnidad: limpiarTexto(getVal(r, 'ESTADO UNIDAD')) || estado,
+            actividad: limpiarTexto(getVal(r, 'ACTIVIDAD ECONÓMICA', 'ACTIVIDAD ECONOMICA')),
+            subactividad: limpiarTexto(getVal(r, 'SUBACTIVIDAD ECONÓMICA ', 'SUBACTIVIDAD ECONÓMICA', 'SUBACTIVIDAD ECONOMICA')),
+            trabajo: getVal(r, 'TRABAJO'),
+            ruta: getVal(r, 'RUTA'),
+            funcionario: getVal(r, 'NOMBRE FUNCIONARIO'),
+            lat: getVal(r, 'LATITUD PADRE'),
+            lng: getVal(r, 'LONGITUD PADRE'),
+            fotosPredio,
+            fotosUnidad
+          };
+        } else {
+          const dirOrig = getVal(r, 'DIRECCIÓN', 'DIRECCION');
+          const _fi = parseFechaInfo(getValFormatted(r, 'FECHA Y HORA GESTION') || getValFormatted(r, 'FECHA CREACIÓN'));
+          rowObj = {
+            proyecto: 'PQR',
+            estado,
+            idCaso: getVal(r, 'ID CASO') || 'SIN_CASO',
+            idSubcomponente: limpiarTexto(getVal(r, 'ID SUBCOMPONENTE')),
+            contratoCaso: getVal(r, 'CONTRATO-CASO'),
+            contratoUnidad: (getVal(r, 'CONTRATO-UNIDADES') || getVal(r, 'CONTRATO-CASO')).toUpperCase(),
+            piso: limpiarTexto(getVal(r, 'PISO')),
+            posicion: limpiarTexto(getVal(r, 'POSICIÓN', 'POSICION')),
+            dirOrig,
+            dirBase: normalizarDireccionBasePredio(dirOrig),
+            barrio: getVal(r, 'BARRIO'),
+            motivo: limpiarTexto(getVal(r, 'MOTIVO SOLICITUD')),
+            descripcionMotivo: limpiarTexto(getVal(r, 'DESCRIPCIÓN MOTIVO', 'DESCRIPCION MOTIVO')),
+            resultado: limpiarTexto(getVal(r, 'RESULTADO DETALLE')) || estado,
+            observaciones: limpiarTexto(getVal(r, 'OBSERVACIONES')),
+            fechaGestion: _fi.texto,
+            fechaDia: _fi.dia,
+            fechaTs: _fi.ts,
+            medidor: limpiarTexto(getVal(r, 'MEDIDOR')),
+            serialMedidor: limpiarTexto(getVal(r, 'SERIAL MEDIDOR')),
+            estadoUnidad: limpiarTexto(getVal(r, 'ESTADO UNIDAD')) || estado,
+            actividad: limpiarTexto(getVal(r, 'ACTIVIDAD ECONÓMICA', 'ACTIVIDAD ECONOMICA')),
+            subactividad: limpiarTexto(getVal(r, 'SUBACTIVIDAD ECONÓMICA', 'SUBACTIVIDAD ECONOMICA')),
+            trabajo: getVal(r, 'TRABAJO'),
+            ruta: getVal(r, 'RUTA'),
+            funcionario: getVal(r, 'NOMBRE FUNCIONARIO'),
+            lat: getVal(r, 'LATITUD PADRE'),
+            lng: getVal(r, 'LONGITUD PADRE'),
+            fotosPredio,
+            fotosUnidad
+          };
+        }
+
+        parsed.push(rowObj);
       }
 
-      // Normalizamos el mapa existente con la clave estricta para evitar cualquier duplicado previo
       const mapaExistentes = new Map();
       ALL_ROWS.forEach(x => {
         const k = generarClaveUnica(x);
         x._uid = k;
         mapaExistentes.set(k, x);
       });
-      let nuevosCount = 0;
-      let duplicadosCount = 0;
-      const nuevosParaGuardar = [];
 
+      let nuevosCount = 0, actualizadosCount = 0;
+      const paraGuardar = [];
       parsed.forEach(row => {
         row._uid = generarClaveUnica(row);
-        if (mapaExistentes.has(row._uid)) {
-          duplicadosCount++;
-        } else {
+        const prev = mapaExistentes.get(row._uid);
+        if (!prev) {
           mapaExistentes.set(row._uid, row);
-          nuevosParaGuardar.push(row);
+          paraGuardar.push(row);
           nuevosCount++;
+        } else if (prev.estado !== 'COMPLETADO' && row.estado === 'COMPLETADO') {
+          // Si antes estaba pendiente y ahora llega completado, lo actualizamos
+          mapaExistentes.set(row._uid, row);
+          paraGuardar.push(row);
+          actualizadosCount++;
         }
       });
 
-      if (nuevosParaGuardar.length > 0) {
-        await guardarRegistrosEnLocal(nuevosParaGuardar);
+      if (paraGuardar.length > 0) {
+        await guardarRegistrosEnLocal(paraGuardar);
       }
 
       ALL_ROWS = [...mapaExistentes.values()];
-      poblarFiltros();
-      recalcularYRenderizar(totalFilas);
+      cambiarProyecto(proyectoDetectado);
       document.getElementById('statusBar').textContent =
-        `Carga lista: ${nuevosCount.toLocaleString('es-CO')} nuevos agregados · ${duplicadosCount.toLocaleString('es-CO')} ya existían (omitidos sin duplicar) · Total guardado: ${ALL_ROWS.length.toLocaleString('es-CO')} subcomponentes COMPLETADOS.`;
-      document.getElementById('btnExport').disabled = ALL_ROWS.length === 0;
-      document.getElementById('btnSync').disabled = ALL_ROWS.length === 0;
-      document.getElementById('btnCacheFotos').disabled = ALL_ROWS.length === 0;
-      document.getElementById('btnDriveZip').disabled = ALL_ROWS.length === 0;
+        `Proyecto detectado: ${NOMBRE_PROYECTO[proyectoDetectado]} · ${nuevosCount.toLocaleString('es-CO')} nuevos · ${actualizadosCount.toLocaleString('es-CO')} actualizados a ejecutado · Total leído: ${totalFilas.toLocaleString('es-CO')} filas.`;
+      actualizarEstadoBotonesMenu();
+      e.target.value = '';
     });
 
+    function actualizarEstadoBotonesMenu() {
+      const hay = ALL_ROWS.length > 0;
+      document.getElementById('btnExport').disabled = !hay;
+      document.getElementById('btnSync').disabled = !hay;
+      document.getElementById('btnCacheFotos').disabled = !hay;
+      document.getElementById('btnDriveZip').disabled = !hay;
+    }
+
+    function rowsDelProyecto() {
+      return ALL_ROWS.filter(x => (x.proyecto || 'PQR') === PROYECTO_ACTIVO);
+    }
+
     function poblarFiltros() {
+      const base = rowsDelProyecto();
       const fill = (id, key, label) => {
         const sel = document.getElementById(id);
-        const vals = [...new Set(ALL_ROWS.map(x => x[key]).filter(Boolean))].sort();
+        const prevVal = sel.value;
+        const vals = [...new Set(base.map(x => x[key]).filter(Boolean))].sort();
         sel.innerHTML = `<option value="">${label}</option>` + vals.map(v => `<option value="${v}">${v}</option>`).join('');
+        if (vals.includes(prevVal)) sel.value = prevVal;
       };
       fill('fMotivo', 'motivo', 'Todos los Motivos');
       fill('fFunc', 'funcionario', 'Todos los Gestores');
     }
 
-    function recalcularYRenderizar(totalArchivo = null) {
+    function recalcularYRenderizar() {
+      const baseProyecto = rowsDelProyecto();
       const q = document.getElementById('qSearch').value.trim().toUpperCase();
       const fDia = document.getElementById('fDia').value;
       const fDiaHasta = document.getElementById('fDiaHasta').value;
+      const fEstado = document.getElementById('fEstado').value;
       const fMot = document.getElementById('fMotivo').value;
-      const fT = '';
-      const fR = '';
       const fF = document.getElementById('fFunc').value;
-      const fOrden = 'asc';
 
-      const filtradas = ALL_ROWS.filter(x => {
+      const filtradas = baseProyecto.filter(x => {
+        if (fEstado && (x.estado || 'COMPLETADO') !== fEstado) return false;
         if (fDia && fDiaHasta) {
           const minD = fDia <= fDiaHasta ? fDia : fDiaHasta;
           const maxD = fDia <= fDiaHasta ? fDiaHasta : fDia;
@@ -843,8 +1192,6 @@
           if (!x.fechaDia || x.fechaDia > fDiaHasta) return false;
         }
         if (fMot && x.motivo !== fMot) return false;
-        if (fT && x.trabajo !== fT) return false;
-        if (fR && x.ruta !== fR) return false;
         if (fF && x.funcionario !== fF) return false;
         if (q) {
           const blob = `${x.idCaso} ${x.contratoCaso} ${x.contratoUnidad} ${x.dirBase} ${x.dirOrig} ${x.barrio} ${x.medidor} ${x.serialMedidor}`.toUpperCase();
@@ -859,9 +1206,7 @@
 
       filtradas.forEach(x => {
         const cKey = `${x.idCaso}||${x.contratoUnidad}`;
-        if (x.contratoUnidad) {
-          contratoCountByCaso[cKey] = (contratoCountByCaso[cKey] || 0) + 1;
-        }
+        if (x.contratoUnidad) contratoCountByCaso[cKey] = (contratoCountByCaso[cKey] || 0) + 1;
         const mVal = normMed(x.serialMedidor || x.medidor);
         if (mVal && mVal !== 'SINMEDIDOR' && mVal !== 'NA' && mVal !== '0') {
           const mKey = `${x.idCaso}||${mVal}`;
@@ -870,7 +1215,6 @@
       });
 
       const mapaCasos = new Map();
-      const prediosUnicos = new Set();
       const contratosGlobal = new Set();
       const casosMultiGlobal = new Set();
       let unidadesMultiGlobal = 0;
@@ -891,7 +1235,6 @@
           ? `Contrato y Medidor (x${x._rep})`
           : (repContrato >= 2 ? `Contrato (x${repContrato})` : (repMedidor >= 2 ? `Medidor (x${repMedidor})` : ''));
 
-        prediosUnicos.add(x.dirBase);
         if (x.contratoUnidad) contratosGlobal.add(x.contratoUnidad);
         if (x._esMulti) {
           casosMultiGlobal.add(x.idCaso);
@@ -901,6 +1244,8 @@
         if (!mapaCasos.has(x.idCaso)) {
           mapaCasos.set(x.idCaso, {
             idCaso: x.idCaso,
+            proyecto: x.proyecto || PROYECTO_ACTIVO,
+            estado: x.estado || 'COMPLETADO',
             contratoCaso: x.contratoCaso,
             dirBase: x.dirBase,
             dirOrig: x.dirOrig,
@@ -925,31 +1270,56 @@
           });
         }
         const c = mapaCasos.get(x.idCaso);
+        if (x.estado === 'COMPLETADO') c.estado = 'COMPLETADO';
         if (x.contratoUnidad) c.contratos.add(x.contratoUnidad);
         if (x._esMulti) c.multiPairs.add(x.idSubcomponente || cKey);
+
         x.fotosPredio.forEach(f => {
-          c.fotosPredioMap.set(f.url, f);
-          c.fotosTotalMap.set(f.url, f);
+          const item = {
+            label: f.label,
+            titulo: `Formulario Principal — ${f.label}`,
+            url: f.url,
+            tipo: 'principal'
+          };
+          c.fotosPredioMap.set(f.url, item);
+          c.fotosTotalMap.set(f.url, item);
         });
+
         x.fotosUnidad.forEach(f => {
-          const labelConContrato = f.label + (x.contratoUnidad ? ` (${x.contratoUnidad})` : '');
+          const pisoTxt = x.piso ? `Piso ${x.piso}` : 'Piso S/D';
+          const posTxt = x.posicion ? `Pos ${x.posicion}` : 'Pos S/D';
+          const contTxt = x.contratoUnidad ? ` (${x.contratoUnidad})` : '';
+          const item = {
+            label: `${f.label}${contTxt}`,
+            titulo: `${pisoTxt} · ${posTxt} — ${f.label}${contTxt}`,
+            url: f.url,
+            tipo: 'unidad'
+          };
           if (!c.fotosTotalMap.has(f.url)) {
-            c.fotosTotalMap.set(f.url, { label: labelConContrato, url: f.url });
+            c.fotosTotalMap.set(f.url, item);
           }
         });
+
         c.filas.push(x);
       });
 
-      CASOS = [...mapaCasos.values()];
-      CASOS.forEach(c => { c.filas = ordenarSubcomponentesPorPiso(c.filas); });
-      if (SOLO_MULTI) CASOS = CASOS.filter(c => c.multiPairs.size > 0);
-      // Primero ordenamos cronológicamente para calcular el tiempo consecutivo de caso a caso
+      let todosCasosFiltrados = [...mapaCasos.values()];
+      todosCasosFiltrados.forEach(c => { c.filas = ordenarSubcomponentesPorPiso(c.filas); });
+
+      // KPIs sobre los casos filtrados (antes de Solo Multiunidades)
+      const casosEjec = todosCasosFiltrados.filter(c => c.estado === 'COMPLETADO');
+      const casosPend = todosCasosFiltrados.filter(c => c.estado !== 'COMPLETADO');
+
+      // Comparativa de gestores
+      renderComparativaGestores(todosCasosFiltrados);
+
+      CASOS = SOLO_MULTI ? todosCasosFiltrados.filter(c => c.multiPairs.size > 0) : todosCasosFiltrados;
       CASOS.sort((a, b) => (a.fechaTs || 0) - (b.fechaTs || 0));
       for (let i = 0; i < CASOS.length; i++) {
         const curr = CASOS[i];
         const prev = i > 0 ? CASOS[i - 1] : null;
         if (!prev || !curr.fechaTs || !prev.fechaTs) {
-          curr.tiempoDesdeAnterior = 'Inicio';
+          curr.tiempoDesdeAnterior = curr.estado === 'PENDIENTE' ? 'Pendiente' : 'Inicio';
           curr.tiempoMs = null;
         } else if (curr.fechaDia && prev.fechaDia && curr.fechaDia !== prev.fechaDia) {
           curr.tiempoDesdeAnterior = 'Inicio del día';
@@ -960,35 +1330,91 @@
           curr.tiempoDesdeAnterior = formatearDuracion(diff);
         }
       }
-      // Si el usuario eligió Reciente -> Antigua, invertimos el orden visual manteniendo el cálculo consecutivo
-      if (fOrden === 'desc') {
-        CASOS.reverse();
-      }
 
-      document.getElementById('kpiCasos').textContent = CASOS.length.toLocaleString('es-CO');
-      document.getElementById('kpiPredios').textContent = prediosUnicos.size.toLocaleString('es-CO');
+      document.getElementById('kpiCasos').textContent = casosEjec.length.toLocaleString('es-CO');
+      document.getElementById('kpiPendientes').textContent = casosPend.length.toLocaleString('es-CO');
+      const totalC = casosEjec.length + casosPend.length;
+      const pctAv = totalC > 0 ? Math.round((casosEjec.length / totalC) * 100) : 0;
+      document.getElementById('kpiPendSub').textContent = totalC > 0 ? `Avance general: ${pctAv}%` : 'Por ejecutar';
       document.getElementById('kpiContratos').textContent = contratosGlobal.size.toLocaleString('es-CO');
       document.getElementById('kpiUnidades').textContent = filtradas.length.toLocaleString('es-CO');
       document.getElementById('kpiMultiunidades').textContent = unidadesMultiGlobal.toLocaleString('es-CO');
       document.getElementById('kpiMultiSub').textContent = `${casosMultiGlobal.size.toLocaleString('es-CO')} casos con multiunidades`;
 
-      if (totalArchivo !== null) {
-        ULTIMO_RESUMEN = {
-          filasTotales: totalArchivo,
-          filasCompletadas: ALL_ROWS.length,
-          prediosUnicos: prediosUnicos.size,
-          casosUnicos: mapaCasos.size,
-          contratosUnicos: contratosGlobal.size,
-          unidadesUH: filtradas.length,
-          paresMultiunidad: casosMultiGlobal.size
-        };
-      }
+      ULTIMO_RESUMEN = {
+        proyecto: PROYECTO_ACTIVO,
+        filasTotales: baseProyecto.length,
+        filasCompletadas: casosEjec.length,
+        pendientes: casosPend.length,
+        casosUnicos: mapaCasos.size,
+        contratosUnicos: contratosGlobal.size,
+        unidadesUH: filtradas.length,
+        paresMultiunidad: casosMultiGlobal.size
+      };
 
-      const msgTotal = totalArchivo !== null ? ` de ${totalArchivo.toLocaleString('es-CO')} filas totales` : '';
       document.getElementById('statusBar').textContent =
-        `Mostrando ${CASOS.length.toLocaleString('es-CO')} casos COMPLETADOS (${filtradas.length.toLocaleString('es-CO')} subcomponentes/UH${msgTotal}).`;
+        `${NOMBRE_PROYECTO[PROYECTO_ACTIVO]}: mostrando ${CASOS.length.toLocaleString('es-CO')} casos (${casosEjec.length.toLocaleString('es-CO')} ejecutados · ${casosPend.length.toLocaleString('es-CO')} pendientes · ${filtradas.length.toLocaleString('es-CO')} registros).`;
 
       renderTabla();
+    }
+
+    function renderComparativaGestores(casosList) {
+      const mapG = new Map();
+      casosList.forEach(c => {
+        const g = (c.funcionario || 'Sin asignar').trim().replace(/\s+/g, ' ');
+        if (!mapG.has(g)) {
+          mapG.set(g, { gestor: g, ejec: 0, pend: 0, uh: 0, multi: 0, timestamps: [] });
+        }
+        const st = mapG.get(g);
+        if (c.estado === 'COMPLETADO') {
+          st.ejec++;
+          if (c.fechaTs) st.timestamps.push({ ts: c.fechaTs, dia: c.fechaDia });
+        } else {
+          st.pend++;
+        }
+        st.uh += c.filas.length;
+        if (c.multiPairs.size > 0) st.multi++;
+      });
+
+      const arr = [...mapG.values()].sort((a, b) => b.ejec - a.ejec || b.pend - a.pend);
+      document.getElementById('gestorPanelTitle').textContent =
+        `${GESTOR_PANEL_ABIERTO ? '▾' : '▸'} Comparativa de Gestores (${arr.length} ${arr.length === 1 ? 'gestor' : 'gestores'})`;
+
+      const tbody = document.getElementById('tbodyGestores');
+      if (!arr.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="meta" style="text-align:center;">Sin datos de gestores en la vista actual.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = arr.map(st => {
+        const total = st.ejec + st.pend;
+        const pct = total > 0 ? Math.round((st.ejec / total) * 100) : 0;
+        let promTxt = '-';
+        if (st.timestamps.length >= 2) {
+          st.timestamps.sort((a, b) => a.ts - b.ts);
+          let sumDiff = 0, cntDiff = 0;
+          for (let i = 1; i < st.timestamps.length; i++) {
+            const p = st.timestamps[i - 1], cu = st.timestamps[i];
+            if (p.dia && cu.dia && p.dia === cu.dia) {
+              const d = cu.ts - p.ts;
+              if (d > 0 && d < 12 * 3600000) { sumDiff += d; cntDiff++; }
+            }
+          }
+          if (cntDiff > 0) promTxt = formatearDuracion(sumDiff / cntDiff);
+        }
+        return `
+          <tr>
+            <td><strong>${st.gestor}</strong></td>
+            <td><span class="badge badge-green">${st.ejec.toLocaleString('es-CO')}</span></td>
+            <td><span class="badge badge-warn">${st.pend.toLocaleString('es-CO')}</span></td>
+            <td>${total.toLocaleString('es-CO')}</td>
+            <td><span class="progress-mini"><span style="width:${pct}%"></span></span>${pct}%</td>
+            <td>${st.uh.toLocaleString('es-CO')}</td>
+            <td>${st.multi.toLocaleString('es-CO')}</td>
+            <td>${promTxt}</td>
+          </tr>
+        `;
+      }).join('');
     }
 
     document.getElementById('btnSync').addEventListener('click', async () => {
@@ -1024,7 +1450,7 @@
     function renderTabla() {
       const tbody = document.getElementById('tbodyCasos');
       if (CASOS.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="11" class="empty">No hay casos que coincidan con la búsqueda o filtros.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="11" class="empty">No hay casos en <strong>${NOMBRE_PROYECTO[PROYECTO_ACTIVO]}</strong> que coincidan con la búsqueda o filtros.</td></tr>`;
         return;
       }
 
@@ -1035,10 +1461,14 @@
       slice.forEach((c, idx) => {
         const isOpen = EXPANDIDOS.has(c.idCaso);
         const fotosCount = c.fotosTotalMap.size;
+        const estadoBadge = c.estado === 'COMPLETADO'
+          ? '<span class="badge badge-green">Ejecutado</span>'
+          : '<span class="badge badge-warn">Pendiente</span>';
         html += `
           <tr class="caso-row" onclick="toggleCaso('${encodeURIComponent(c.idCaso)}')">
             <td style="text-align:center;font-weight:700;color:var(--muted);">${idx + 1}</td>
             <td><span class="caso-id">${isOpen ? '▾' : '▸'} ${c.idCaso}</span></td>
+            <td>${estadoBadge}</td>
             <td style="white-space:nowrap;">${c.fechaGestion || '-'}</td>
             <td style="white-space:nowrap;">
               ${c.tiempoMs === null
@@ -1050,9 +1480,8 @@
               <div class="meta">${c.barrio || '-'} · ${c.dirOrig || ''}</div>
             </td>
             <td>${c.contratoCaso || '-'}</td>
-            <td><span class="badge badge-green">${c.contratos.size}</span></td>
-            <td><strong>${c.filas.length}</strong> UH</td>
-            <td>${c.multiPairs.size > 0 ? `<span class="badge badge-multi">MULTIUNIDAD (${c.multiPairs.size})</span>` : '<span class="badge badge-green">CONTRATO</span>'}</td>
+            <td><strong>${c.filas.length}</strong></td>
+            <td>${c.multiPairs.size > 0 ? `<span class="badge badge-multi">MULTI (${c.multiPairs.size})</span>` : '<span class="badge badge-green">CONTRATO</span>'}</td>
             <td>
               <div>${c.ruta || '-'}</div>
               <div class="meta">${c.funcionario || '-'}</div>
@@ -1072,19 +1501,17 @@
               <td colspan="11">
                 <div class="detail-box">
                   <div class="case-summary-grid">
+                    <div class="case-summary-item"><strong>Proyecto / Estado</strong>${NOMBRE_PROYECTO[c.proyecto] || c.proyecto} · ${c.estado}</div>
                     <div class="case-summary-item"><strong>Motivo</strong>${c.motivo || '-'}</div>
                     <div class="case-summary-item"><strong>Resultado</strong>${c.resultado || '-'}</div>
-                    <div class="case-summary-item"><strong>Fecha Gestión</strong>${c.fechaGestion || '-'}</div>
                     <div class="case-summary-item"><strong>Trabajo / Ruta</strong>${c.trabajo || '-'} / ${c.ruta || '-'}</div>
                   </div>
-                  ${c.descripcionMotivo ? `<div class="obs-box"><strong>Descripción del motivo:</strong>
-${c.descripcionMotivo}</div>` : ''}
-                  ${c.observaciones ? `<div class="obs-box"><strong>Observaciones de campo:</strong>
-${c.observaciones}</div>` : ''}
+                  ${c.descripcionMotivo ? `<div class="obs-box"><strong>Detalle / Descripción:</strong>\n${c.descripcionMotivo}</div>` : ''}
+                  ${c.observaciones ? `<div class="obs-box"><strong>Observaciones de campo:</strong>\n${c.observaciones}</div>` : ''}
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;">
-                    <strong>Subcomponentes / Unidades del Caso (${c.filas.length})</strong>
+                    <strong>Subcomponentes / Registros del Caso (${c.filas.length})</strong>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                      <button class="btn btn-sm btn-success" onclick="descargarCasoACarpeta('${encodeURIComponent(c.idCaso)}')">Descargar Caso (.bat PC)</button>
+                      <button class="btn btn-sm btn-success" onclick="descargarCasoACarpeta('${encodeURIComponent(c.idCaso)}')">Descargar Fotos del Caso (.bat PC)</button>
                       ${mapsBtn}
                     </div>
                   </div>
@@ -1093,11 +1520,11 @@ ${c.observaciones}</div>` : ''}
                       <tr>
                         <th>Subcomp.</th>
                         <th>Piso/Pos</th>
-                        <th>Contrato Unidad</th>
+                        <th>Contrato</th>
                         <th>Tipo</th>
                         <th>Medidor</th>
                         <th>Actividad / Subactividad</th>
-                        <th>Estado Unidad</th>
+                        <th>Estado</th>
                         <th>Fotos Unidad</th>
                       </tr>
                     </thead>
@@ -1106,16 +1533,16 @@ ${c.observaciones}</div>` : ''}
                         <tr>
                           <td>${f.idSubcomponente || '-'}</td>
                           <td>${f.piso || '-'} / ${f.posicion || '-'}</td>
-                          <td><strong>${f.contratoUnidad}</strong></td>
-                          <td>${f._esMulti ? `<span class="badge badge-multi">MULTIUNIDAD · ${f._motivoMulti}</span>` : '<span class="badge badge-green">Contrato</span>'}</td>
+                          <td><strong>${f.contratoUnidad || '-'}</strong></td>
+                          <td>${f._esMulti ? `<span class="badge badge-multi">MULTI · ${f._motivoMulti}</span>` : '<span class="badge badge-green">Contrato</span>'}</td>
                           <td>${f.serialMedidor || f.medidor || '-'}</td>
                           <td>${f.actividad || '-'}${f.subactividad ? ' — ' + f.subactividad : ''}</td>
-                          <td>${f.estadoUnidad || '-'}</td>
+                          <td>${f.estadoUnidad || f.estado}</td>
                           <td style="white-space:nowrap;">
                             ${f.fotosUnidad.length > 0
                               ? `<div style="display:flex;gap:4px;flex-wrap:wrap;">
                                    <button class="btn btn-sm" onclick="verFotosUnidad('${encodeURIComponent(c.idCaso)}', ${fIdx})">Ver (${f.fotosUnidad.length})</button>
-                                   <button class="btn btn-sm btn-primary" title="Descargar script .bat para bajar las fotos de este subcomponente directo en tu PC" onclick="descargarSubcomponenteACarpeta('${encodeURIComponent(c.idCaso)}', ${fIdx})">↓ Bajar</button>
+                                   <button class="btn btn-sm btn-primary" title="Descargar script .bat para bajar las fotos de este subcomponente" onclick="descargarSubcomponenteACarpeta('${encodeURIComponent(c.idCaso)}', ${fIdx})">↓ Fotos</button>
                                  </div>`
                               : '<span class="meta">-</span>'}
                           </td>
@@ -1163,11 +1590,14 @@ ${c.observaciones}</div>` : ''}
             ACTIVE_OBJECT_URLS.push(src);
             badgeOffline = '<span class="badge badge-green" style="font-size:10px;padding:1px 6px;">Offline</span>';
           }
+          const cardTitle = f.titulo || f.label || 'Evidencia fotográfica';
+          const titleClass = f.tipo === 'principal' ? 'photo-card-title principal' : 'photo-card-title';
           cards.push(`
             <div class="photo-card">
-              <img src="${src}" alt="${f.label}" loading="lazy" onclick="window.open('${src}','_blank')" />
+              <div class="${titleClass}">${cardTitle}</div>
+              <img src="${src}" alt="${cardTitle}" loading="lazy" onclick="window.open('${src}','_blank')" />
               <div class="photo-info">
-                <span>${f.label} ${badgeOffline}</span>
+                <span>${f.tipo === 'principal' ? 'Formulario Principal' : 'Subcomponente'} ${badgeOffline}</span>
                 <a href="${src}" target="_blank">Abrir ↗</a>
               </div>
             </div>
@@ -1183,15 +1613,6 @@ ${c.observaciones}</div>` : ''}
       const c = CASOS.find(x => x.idCaso === id);
       if (!c) return;
       const titulo = `Todas las Fotos del Caso ${id} — ${c.dirBase}`;
-      // Si hay internet, intentamos primero descomprimir el ZIP respaldado en Google Drive
-      if (navigator.onLine) {
-        document.getElementById('photoModalTitle').textContent = `${titulo} — Buscando respaldo ZIP en Drive...`;
-        document.getElementById('photoGrid').innerHTML = '<p class="meta">Buscando y descomprimiendo fotos...</p>';
-        document.getElementById('photoModal').classList.add('open');
-        const cargoDeDrive = await abrirFotosDesdeDriveZip(id, titulo);
-        if (cargoDeDrive) return;
-      }
-      // Si no está en Drive (o estamos offline), abre desde IndexedDB local / URL original
       abrirModalFotos(titulo, [...c.fotosTotalMap.values()]);
     }
 
@@ -1200,7 +1621,14 @@ ${c.observaciones}</div>` : ''}
       const c = CASOS.find(x => x.idCaso === id);
       if (!c || !c.filas[fIdx]) return;
       const f = c.filas[fIdx];
-      abrirModalFotos(`Fotos Unidad — Caso ${id} / Contrato ${f.contratoUnidad}`, f.fotosUnidad);
+      const pisoTxt = f.piso ? `Piso ${f.piso}` : 'Piso S/D';
+      const posTxt = f.posicion ? `Pos ${f.posicion}` : 'Pos S/D';
+      const conTitulos = f.fotosUnidad.map(item => ({
+        ...item,
+        titulo: `${pisoTxt} · ${posTxt} — ${item.label}${f.contratoUnidad ? ' (' + f.contratoUnidad + ')' : ''}`,
+        tipo: 'unidad'
+      }));
+      abrirModalFotos(`Fotos ${pisoTxt} · ${posTxt} — Caso ${id}`, conTitulos);
     }
 
     function cerrarModal() {
@@ -1249,6 +1677,7 @@ ${c.observaciones}</div>` : ''}
 
     document.getElementById('fDia').addEventListener('change', () => { actualizarBotonesFecha(); recalcularYRenderizar(); });
     document.getElementById('fDiaHasta').addEventListener('change', () => { actualizarBotonesFecha(); recalcularYRenderizar(); });
+    document.getElementById('fEstado').addEventListener('change', () => recalcularYRenderizar());
     document.getElementById('fMotivo').addEventListener('change', () => recalcularYRenderizar());
     document.getElementById('fFunc').addEventListener('change', () => recalcularYRenderizar());
     document.getElementById('btnSoloMulti').addEventListener('click', (e) => {
@@ -1259,7 +1688,9 @@ ${c.observaciones}</div>` : ''}
 
     document.getElementById('btnExport').addEventListener('click', () => {
       const resumenCasos = CASOS.map(c => ({
+        PROYECTO: c.proyecto,
         ID_CASO: c.idCaso,
+        ESTADO: c.estado,
         FECHA_EJECUCION: c.fechaGestion,
         TIEMPO_DESDE_ANTERIOR: c.tiempoDesdeAnterior,
         DIRECCION_BASE: c.dirBase,
@@ -1267,7 +1698,7 @@ ${c.observaciones}</div>` : ''}
         CONTRATO_CASO: c.contratoCaso,
         CONTRATOS_UNICOS: c.contratos.size,
         MOTIVO: c.motivo,
-        UNIDADES_UH: c.filas.length,
+        REGISTROS_UH: c.filas.length,
         TIPO_MARCADOR: c.multiPairs.size > 0 ? 'MULTIUNIDAD' : 'CONTRATO',
         CANT_MULTIUNIDADES: c.multiPairs.size,
         RUTA: c.ruta,
@@ -1275,15 +1706,11 @@ ${c.observaciones}</div>` : ''}
         FOTOS_CASO: c.fotosTotalMap.size
       }));
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumenCasos), 'Resumen_Casos');
-      XLSX.writeFile(wb, 'Resumen_Ejecucion_PQR_Casos.xlsx');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumenCasos), `Resumen_${PROYECTO_ACTIVO}`);
+      XLSX.writeFile(wb, `Resumen_${PROYECTO_ACTIVO}_Casos.xlsx`);
     });
-  
-    
-    
-    
-    
-    // === DESCARGA DIRECTA A CARPETA NORMAL EN EL PC (SIN ZIP) ===
+
+    // === DESCARGA DIRECTA DE FOTOS VÍA SCRIPT .BAT PARA WINDOWS ===
     function limpiarNombreArchivo(str) {
       return String(str || 'archivo')
         .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -1296,92 +1723,6 @@ ${c.observaciones}</div>` : ''}
       const piso = limpiarNombreArchivo(f.piso || 'SP');
       const pos = limpiarNombreArchivo(f.posicion || (fIdx + 1));
       return `Piso_${piso}_Pos_${pos}`;
-    }
-
-    let ULTIMO_ERROR_FOTO = '';
-    async function intentarFetchBlob(targetUrl) {
-      const res = await fetch(targetUrl, { mode: 'cors' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const b = await res.blob();
-      if (!b || b.size === 0) throw new Error('Archivo vacío');
-      return b;
-    }
-
-    async function obtenerBlobFoto(url) {
-      ULTIMO_ERROR_FOTO = '';
-      const cleanUrl = String(url || '').trim();
-      if (!cleanUrl) return null;
-
-      // 1. Primero intenta desde IndexedDB local (funciona offline al instante)
-      const localBlob = await obtenerFotoLocal(cleanUrl);
-      if (localBlob) return localBlob;
-
-      // 2. Intenta descarga directa desde el navegador
-      try {
-        const b = await intentarFetchBlob(cleanUrl);
-        try { await guardarFotoLocal(cleanUrl, b); } catch (_) {}
-        return b;
-      } catch (e) {
-        ULTIMO_ERROR_FOTO = 'Directo: ' + (e.message || 'CORS');
-      }
-
-      if (!navigator.onLine) {
-        ULTIMO_ERROR_FOTO = 'Sin conexión a internet';
-        return null;
-      }
-
-      // 3. Proxies CORS públicos (funcionan cuando formap.co bloquea IP de Apps Script)
-      const proxies = [
-        'https://corsproxy.io/?' + encodeURIComponent(cleanUrl),
-        'https://api.allorigins.win/raw?url=' + encodeURIComponent(cleanUrl)
-      ];
-      for (const pUrl of proxies) {
-        try {
-          const b = await intentarFetchBlob(pUrl);
-          try { await guardarFotoLocal(cleanUrl, b); } catch (_) {}
-          return b;
-        } catch (e) {
-          ULTIMO_ERROR_FOTO = 'Proxy: ' + (e.message || 'Error');
-        }
-      }
-
-      // 4. Último respaldo: puente de Google Apps Script
-      try {
-        const res = await fetch(API_URL + '?action=obtenerFotoBase64&url=' + encodeURIComponent(cleanUrl));
-        const text = await res.text();
-        let data = null;
-        try { data = JSON.parse(text); } catch (_) {
-          ULTIMO_ERROR_FOTO = 'Apps Script no devolvió JSON';
-          return null;
-        }
-        if (data && data.ok && data.base64) {
-          const binStr = atob(data.base64);
-          const bytes = new Uint8Array(binStr.length);
-          for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
-          const b = new Blob([bytes], { type: data.mime || 'image/jpeg' });
-          try { await guardarFotoLocal(cleanUrl, b); } catch (_) {}
-          return b;
-        } else {
-          ULTIMO_ERROR_FOTO = `Apps Script: ${(data && data.error) ? data.error : 'Sin datos'}`;
-        }
-      } catch (e) {
-        ULTIMO_ERROR_FOTO = 'Error de red: ' + (e.message || e);
-      }
-      return null;
-    }
-
-    function extensionPorMime(blob) {
-      const ct = (blob && blob.type ? blob.type : '').toLowerCase();
-      if (ct.includes('png')) return '.png';
-      if (ct.includes('webp')) return '.webp';
-      return '.jpg';
-    }
-
-    async function escribirArchivoEnCarpeta(dirHandle, fileName, blob) {
-      const fileHandle = await dirHandle.getFileHandle(fileName, { create: true });
-      const writable = await fileHandle.createWritable();
-      await writable.write(blob);
-      await writable.close();
     }
 
     function dispararDescargaDirecta(blob, filename) {
@@ -1398,7 +1739,6 @@ ${c.observaciones}</div>` : ''}
     }
 
     function escapeBatUrl(url) {
-      // En archivos .bat, el carácter % debe duplicarse (%%) para que cmd no lo interprete como variable
       return String(url || '').trim().replace(/ /g, '%20').replace(/%/g, '%%');
     }
 
@@ -1428,6 +1768,8 @@ ${c.observaciones}</div>` : ''}
       txt.textContent = mensaje;
     }
 
+    const CURL_HEADERS = '-A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" -e "https://www.formap.co/"';
+
     async function descargarSubcomponenteACarpeta(idEnc, fIdx) {
       const id = decodeURIComponent(idEnc);
       const c = CASOS.find(x => x.idCaso === id);
@@ -1440,7 +1782,7 @@ ${c.observaciones}</div>` : ''}
 
       const caseName = limpiarNombreArchivo(id);
       const subName = nombreSubcomponentePisoPos(f, fIdx);
-      const folderName = `${caseName}_${subName}`;
+      const folderName = `Fotos_${caseName}_${subName}`;
 
       const lines = [`if not exist "%~dp0${folderName}" mkdir "%~dp0${folderName}"`];
       const used = {};
@@ -1450,12 +1792,12 @@ ${c.observaciones}</div>` : ''}
         if (used[base] > 1) base = `${base}_${used[base]}`;
         const urlBat = escapeBatUrl(item.url);
         lines.push(`echo [${i + 1}/${f.fotosUnidad.length}] Descargando ${base}.jpg...`);
-        lines.push(`curl.exe -L -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" -e "https://www.formap.co/" -o "%~dp0${folderName}\\${base}.jpg" "${urlBat}"`);
+        lines.push(`curl.exe -L ${CURL_HEADERS} -o "%~dp0${folderName}\\${base}.jpg" "${urlBat}"`);
       });
 
-      const batName = `Descargar_${folderName}.bat`;
+      const batName = `Descargar_Fotos_${caseName}_${subName}.bat`;
       generarYDescargarBat(lines, batName);
-      mostrarAvisoBat(`¡Listo! Se descargó "${batName}". Dale doble clic para crear la carpeta "${folderName}" y bajar las ${f.fotosUnidad.length} fotos en segundos.`);
+      mostrarAvisoBat(`¡Listo! Se descargó "${batName}". Dale doble clic para crear la carpeta "${folderName}" y bajar las ${f.fotosUnidad.length} fotos.`);
     }
 
     async function descargarCasoACarpeta(idEnc) {
@@ -1464,6 +1806,7 @@ ${c.observaciones}</div>` : ''}
       if (!c) return;
 
       const caseName = limpiarNombreArchivo(id);
+      const folderRoot = `Fotos_${caseName}`;
       const fotosPredio = [...c.fotosPredioMap.values()];
       let totalFotos = fotosPredio.length;
       c.filas.forEach(f => { totalFotos += (f.fotosUnidad || []).length; });
@@ -1472,11 +1815,11 @@ ${c.observaciones}</div>` : ''}
         return;
       }
 
-      const lines = [`if not exist "%~dp0${caseName}" mkdir "%~dp0${caseName}"`];
+      const lines = [`if not exist "%~dp0${folderRoot}" mkdir "%~dp0${folderRoot}"`];
       let n = 0;
 
       if (fotosPredio.length > 0) {
-        lines.push(`if not exist "%~dp0${caseName}\\00_Fotos_Predio" mkdir "%~dp0${caseName}\\00_Fotos_Predio"`);
+        lines.push(`if not exist "%~dp0${folderRoot}\\00_Formulario_Principal" mkdir "%~dp0${folderRoot}\\00_Formulario_Principal"`);
         const usedP = {};
         fotosPredio.forEach((item, i) => {
           n++;
@@ -1484,15 +1827,15 @@ ${c.observaciones}</div>` : ''}
           usedP[base] = (usedP[base] || 0) + 1;
           if (usedP[base] > 1) base = `${base}_${usedP[base]}`;
           const urlBat = escapeBatUrl(item.url);
-          lines.push(`echo [${n}/${totalFotos}] Predio - ${base}.jpg...`);
-          lines.push(`curl.exe -L -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" -e "https://www.formap.co/" -o "%~dp0${caseName}\\00_Fotos_Predio\\${base}.jpg" "${urlBat}"`);
+          lines.push(`echo [${n}/${totalFotos}] Formulario Principal - ${base}.jpg...`);
+          lines.push(`curl.exe -L ${CURL_HEADERS} -o "%~dp0${folderRoot}\\00_Formulario_Principal\\${base}.jpg" "${urlBat}"`);
         });
       }
 
       c.filas.forEach((f, fIdx) => {
         if (!f.fotosUnidad || !f.fotosUnidad.length) return;
         const subName = nombreSubcomponentePisoPos(f, fIdx);
-        lines.push(`if not exist "%~dp0${caseName}\\${subName}" mkdir "%~dp0${caseName}\\${subName}"`);
+        lines.push(`if not exist "%~dp0${folderRoot}\\${subName}" mkdir "%~dp0${folderRoot}\\${subName}"`);
         const usedU = {};
         f.fotosUnidad.forEach((item, i) => {
           n++;
@@ -1501,180 +1844,53 @@ ${c.observaciones}</div>` : ''}
           if (usedU[base] > 1) base = `${base}_${usedU[base]}`;
           const urlBat = escapeBatUrl(item.url);
           lines.push(`echo [${n}/${totalFotos}] ${subName} - ${base}.jpg...`);
-          lines.push(`curl.exe -L -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" -e "https://www.formap.co/" -o "%~dp0${caseName}\\${subName}\\${base}.jpg" "${urlBat}"`);
+          lines.push(`curl.exe -L ${CURL_HEADERS} -o "%~dp0${folderRoot}\\${subName}\\${base}.jpg" "${urlBat}"`);
         });
       });
 
-      const batName = `Descargar_Caso_${caseName}.bat`;
+      const batName = `Descargar_Fotos_Caso_${caseName}.bat`;
       generarYDescargarBat(lines, batName);
-      mostrarAvisoBat(`¡Listo! Se descargó "${batName}". Dale doble clic para crear la carpeta "${caseName}" con sus subcarpetas y bajar las ${totalFotos} fotos.`);
+      mostrarAvisoBat(`¡Listo! Se descargó "${batName}". Dale doble clic para crear la carpeta "${folderRoot}" y bajar las ${totalFotos} fotos.`);
     }
 
-        // === RESPALDO COMPRIMIDO (ZIP) EN GOOGLE DRIVE + DESCOMPRESIÓN EN LA WEB ===
+    // === RESPALDO DRIVE / OFFLINE ===
+    let CANCELAR_DESCARGA_FOTOS = false;
+    document.getElementById('btnCancelFotos').addEventListener('click', () => { CANCELAR_DESCARGA_FOTOS = true; });
+
     document.getElementById('btnDriveZip').addEventListener('click', async () => {
       if (!CASOS.length) return;
-      if (!navigator.onLine) {
-        alert('Necesitas internet para respaldar las fotos en tu Google Drive.');
-        return;
-      }
-
+      if (!navigator.onLine) { alert('Necesitas internet para respaldar las fotos en Google Drive.'); return; }
       const casosConFotos = CASOS.filter(c => c.fotosTotalMap && c.fotosTotalMap.size > 0);
-      if (!casosConFotos.length) {
-        alert('No hay casos con fotos en el filtro actual.');
-        return;
-      }
-
+      if (!casosConFotos.length) { alert('No hay casos con fotos en el filtro actual.'); return; }
       const wrap = document.getElementById('fotoProgressWrap');
       const txt = document.getElementById('fotoProgressText');
       const bar = document.getElementById('fotoProgressBar');
-      const btn = document.getElementById('btnDriveZip');
-
       CANCELAR_DESCARGA_FOTOS = false;
       wrap.style.display = 'block';
-      btn.disabled = true;
-
       let ok = 0, yaExistian = 0, fallidos = 0;
-
       for (let i = 0; i < casosConFotos.length; i++) {
         if (CANCELAR_DESCARGA_FOTOS) break;
         const c = casosConFotos[i];
-        const pct = Math.round(((i + 1) / casosConFotos.length) * 100);
-        bar.style.width = `${pct}%`;
-        txt.textContent = `Comprimiendo en Drive: caso ${c.idCaso} (${i + 1} / ${casosConFotos.length}) · Nuevos: ${ok} · Ya en Drive: ${yaExistian} · Fallos: ${fallidos}`;
-
+        bar.style.width = `${Math.round(((i + 1) / casosConFotos.length) * 100)}%`;
+        txt.textContent = `Respaldando caso ${c.idCaso} (${i + 1}/${casosConFotos.length})...`;
         const fotosArr = [...c.fotosTotalMap.values()].map(f => ({ label: f.label, url: f.url }));
         try {
           const res = await fetch(API_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({
-              action: 'respaldarCaso',
-              idCaso: c.idCaso,
-              fotos: fotosArr
-            })
+            body: JSON.stringify({ action: 'respaldarCaso', idCaso: c.idCaso, fotos: fotosArr })
           });
           const data = await res.json();
-          if (data && data.ok) {
-            if (data.yaExistia) yaExistian++;
-            else ok++;
-          } else {
-            fallidos++;
-          }
-        } catch (err) {
-          fallidos++;
-        }
+          if (data && data.ok) { if (data.yaExistia) yaExistian++; else ok++; } else { fallidos++; }
+        } catch (err) { fallidos++; }
       }
-
-      btn.disabled = false;
-      txt.textContent = CANCELAR_DESCARGA_FOTOS
-        ? `Respaldo en Drive detenido. Casos comprimidos: ${ok} · Ya existían: ${yaExistian}.`
-        : `¡Respaldo Drive listo! Nuevos ZIP creados: ${ok} · Ya existían: ${yaExistian} · Fallos: ${fallidos}.`;
+      txt.textContent = `Respaldo Drive finalizado: ${ok} nuevos · ${yaExistian} existentes · ${fallidos} fallos.`;
     });
 
-    async function abrirFotosDesdeDriveZip(idCaso, titulo) {
-      if (typeof JSZip === 'undefined') return false;
-      try {
-        const res = await fetch(API_URL + '?action=obtenerZipCaso&idCaso=' + encodeURIComponent(idCaso));
-        const data = await res.json();
-        if (!data || !data.ok || !data.base64) return false;
-
-        const binStr = atob(data.base64);
-        const bytes = new Uint8Array(binStr.length);
-        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
-
-        const zip = await JSZip.loadAsync(bytes.buffer);
-        const grid = document.getElementById('photoGrid');
-        ACTIVE_OBJECT_URLS.forEach(u => URL.revokeObjectURL(u));
-        ACTIVE_OBJECT_URLS = [];
-
-        const cards = [];
-        const entries = Object.keys(zip.files).filter(k => !zip.files[k].dir);
-        for (const name of entries) {
-          const blob = await zip.files[name].async('blob');
-          const objUrl = URL.createObjectURL(blob);
-          ACTIVE_OBJECT_URLS.push(objUrl);
-          cards.push(`
-            <div class="photo-card">
-              <img src="${objUrl}" alt="${name}" loading="lazy" onclick="window.open('${objUrl}','_blank')" />
-              <div class="photo-info">
-                <span>${name} <span class="badge badge-green" style="font-size:10px;padding:1px 6px;">Drive ZIP</span></span>
-                <a href="${objUrl}" target="_blank">Abrir ↗</a>
-              </div>
-            </div>
-          `);
-        }
-        document.getElementById('photoModalTitle').textContent = `${titulo} (${cards.length} fotos · Descomprimido desde Drive)`;
-        grid.innerHTML = cards.join('');
-        document.getElementById('photoModal').classList.add('open');
-        return true;
-      } catch (e) {
-        return false;
-      }
-    }
-
-    // === DESCARGA Y ALMACENAMIENTO OFFLINE DE FOTOS ===
-    let CANCELAR_DESCARGA_FOTOS = false;
-    document.getElementById('btnCancelFotos').addEventListener('click', () => {
-      CANCELAR_DESCARGA_FOTOS = true;
+    document.getElementById('btnCacheFotos').addEventListener('click', () => {
+      alert('Para descargar las fotos sin bloqueos de formap.co, usa el botón "Descargar Fotos del Caso (.bat PC)" dentro de cada caso o "↓ Fotos" en cada subcomponente.');
     });
 
-    document.getElementById('btnCacheFotos').addEventListener('click', async () => {
-      if (!CASOS.length) return;
-      if (!navigator.onLine) {
-        alert('Necesitas estar en línea para descargar las fotos por primera vez.');
-        return;
-      }
-
-      const urlsSet = new Set();
-      CASOS.forEach(c => {
-        c.fotosTotalMap.forEach((_f, u) => { if (u) urlsSet.add(u); });
-      });
-      const urls = [...urlsSet];
-      if (!urls.length) {
-        alert('No hay fotos con enlace en los casos filtrados actualmente.');
-        return;
-      }
-
-      const wrap = document.getElementById('fotoProgressWrap');
-      const txt = document.getElementById('fotoProgressText');
-      const bar = document.getElementById('fotoProgressBar');
-      const btn = document.getElementById('btnCacheFotos');
-
-      CANCELAR_DESCARGA_FOTOS = false;
-      wrap.style.display = 'block';
-      btn.disabled = true;
-
-      let ok = 0, omitidas = 0, fallidas = 0;
-
-      for (let i = 0; i < urls.length; i++) {
-        if (CANCELAR_DESCARGA_FOTOS) break;
-        const url = urls[i];
-        const pct = Math.round(((i + 1) / urls.length) * 100);
-        bar.style.width = `${pct}%`;
-        txt.textContent = `Guardando fotos offline: ${i + 1} / ${urls.length} (Nuevas: ${ok}, Ya guardadas: ${omitidas}, Sin acceso CORS: ${fallidas})`;
-
-        const yaExiste = await obtenerFotoLocal(url);
-        if (yaExiste) {
-          omitidas++;
-          continue;
-        }
-
-        const blob = await obtenerBlobFoto(url);
-        if (blob) {
-          ok++;
-        } else {
-          fallidas++;
-        }
-      }
-
-      const totalLocal = await contarFotosLocales();
-      btn.disabled = false;
-      txt.textContent = CANCELAR_DESCARGA_FOTOS
-        ? `Descarga detenida. Guardadas ahora: ${ok}. Total en este dispositivo: ${totalLocal}.`
-        : `¡Listo! Guardadas ahora: ${ok} · Ya existían: ${omitidas} · Bloqueadas por servidor/CORS: ${fallidas} · Total offline en este dispositivo: ${totalLocal}.`;
-    });
-
-    // === MODO OFFLINE (Estado de red + Service Worker con caché) ===
     function actualizarEstadoRed() {
       const nb = document.getElementById('netBadge');
       if (!nb) return;
@@ -1686,53 +1902,26 @@ ${c.observaciones}</div>` : ''}
         nb.className = 'badge badge-multi';
       }
     }
-    window.addEventListener('online', () => {
-      actualizarEstadoRed();
-      verificarConexion();
-    });
-    window.addEventListener('offline', () => {
-      actualizarEstadoRed();
-      const badge = document.getElementById('apiBadge');
-      if (badge) {
-        badge.textContent = 'Modo Offline';
-        badge.className = 'badge badge-multi';
-      }
-    });
+    window.addEventListener('online', () => { actualizarEstadoRed(); verificarConexion(); });
+    window.addEventListener('offline', () => { actualizarEstadoRed(); });
     actualizarEstadoRed();
 
-    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-      navigator.serviceWorker.register('./sw.js').then(() => {
-        console.log('Service Worker offline registrado');
-      }).catch(err => {
-        console.warn('No se pudo registrar SW offline:', err);
-      });
-    }
-
-    // Al abrir la página, cargar automáticamente lo guardado en este navegador
     (async function iniciarConBaseGuardada() {
       const guardados = await cargarBaseLocal();
       if (guardados && guardados.length > 0) {
-        const dedup = new Map();
-        guardados.forEach(x => {
-          const k = generarClaveUnica(x);
-          x._uid = k;
-          if (!dedup.has(k)) dedup.set(k, x);
-        });
-        ALL_ROWS = [...dedup.values()];
-        poblarFiltros();
-        recalcularYRenderizar();
-        document.getElementById('statusBar').textContent =
-          `Base local cargada automáticamente: ${ALL_ROWS.length.toLocaleString('es-CO')} subcomponentes COMPLETADOS guardados.`;
-        document.getElementById('btnExport').disabled = false;
-        document.getElementById('btnSync').disabled = false;
-        document.getElementById('btnCacheFotos').disabled = false;
-        document.getElementById('btnDriveZip').disabled = false;
+        ALL_ROWS = guardados;
+        const proyectos = new Set(ALL_ROWS.map(x => x.proyecto || 'PQR'));
+        if (!proyectos.has('PQR') && proyectos.size > 0) {
+          PROYECTO_ACTIVO = [...proyectos][0];
+        }
+        cambiarProyecto(PROYECTO_ACTIVO);
+        actualizarEstadoBotonesMenu();
       }
     })();
 
     document.getElementById('btnClearDB').addEventListener('click', async () => {
       if (!ALL_ROWS.length) return;
-      if (!confirm('¿Seguro que quieres borrar toda la base de PQR guardada en este navegador? Tendrás que volver a subir el Excel.')) return;
+      if (!confirm('¿Seguro que quieres borrar toda la base guardada (PQR, Censo y Orientación) en este navegador?')) return;
       await borrarBaseLocal();
       await borrarFotosLocales();
       ALL_ROWS = [];
@@ -1741,12 +1930,8 @@ ${c.observaciones}</div>` : ''}
       poblarFiltros();
       recalcularYRenderizar();
       document.getElementById('statusBar').textContent = 'Base local borrada. Esperando nuevo archivo Excel...';
-      document.getElementById('btnExport').disabled = true;
-      document.getElementById('btnSync').disabled = true;
-      document.getElementById('btnCacheFotos').disabled = true;
-      document.getElementById('btnDriveZip').disabled = true;
+      actualizarEstadoBotonesMenu();
     });
-
   </script>
 </body>
 </html>

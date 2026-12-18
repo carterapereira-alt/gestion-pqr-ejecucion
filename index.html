@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión PQR Operativa — Consulta por Caso v12</title>
+  <title>Gestión PQR Operativa — Consulta por Caso v16</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <style>
     :root {
       --bg: #f1f6f2;
@@ -288,11 +289,15 @@
         <p class="subtitle">Solo COMPLETADO · Vista centrada en ID CASO con descripción y subcomponentes</p>
       </div>
       <div class="actions">
+        <span class="badge badge-green" id="netBadge">En línea</span>
         <span class="badge badge-blue" id="apiBadge">Verificando conexión...</span>
         <label class="btn btn-primary" for="excelInput">Subir Excel (.xlsx)</label>
         <input type="file" id="excelInput" accept=".xlsx,.xls" />
         <button class="btn" id="btnSync" disabled>Registrar carga en Sheets</button>
         <button class="btn btn-success" id="btnExport" disabled>Exportar Resumen</button>
+        <button class="btn btn-success" id="btnDriveZip" disabled title="Comprime y respalda por caso en tu Google Drive (Fotos_PQR_Respaldo)">Respaldar Fotos en Drive (ZIP)</button>
+        <button class="btn btn-primary" id="btnCacheFotos" disabled title="Descarga y guarda las fotos en este dispositivo para verlas sin internet">Descargar Fotos Offline</button>
+        <button class="btn" id="btnClearDB" style="border-color:#fca5a5;color:#991b1b;background:#fef2f2;" title="Borrar todos los registros guardados en este navegador">Limpiar Base</button>
       </div>
     </div>
   </header>
@@ -352,6 +357,15 @@
     <div class="status-bar">
       <span id="statusBar">Esperando archivo Excel consolidado...</span>
       <span id="syncStatus"></span>
+    </div>
+    <div id="fotoProgressWrap" style="display:none;margin-bottom:12px;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:6px;">
+        <strong id="fotoProgressText">Preparando descarga de fotos...</strong>
+        <button class="btn btn-sm" id="btnCancelFotos" style="padding:2px 8px;">Detener</button>
+      </div>
+      <div style="width:100%;height:8px;background:var(--surface-2);border-radius:999px;overflow:hidden;">
+        <div id="fotoProgressBar" style="width:0%;height:100%;background:var(--primary);transition:width 0.2s;"></div>
+      </div>
     </div>
 
     <div class="table-wrap">
@@ -508,6 +522,126 @@
       return `${horas} h ${mins} min`;
     }
 
+
+    // === PERSISTENCIA LOCAL (IndexedDB) + ANTI-DUPLICADOS ===
+    const DB_NAME = 'PQR_Ejecucion_DB_v1';
+    const STORE_NAME = 'registros_completados';
+    const PHOTO_STORE = 'fotos_blob';
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 2);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            db.createObjectStore(STORE_NAME, { keyPath: '_uid' });
+          }
+          if (!db.objectStoreNames.contains(PHOTO_STORE)) {
+            db.createObjectStore(PHOTO_STORE, { keyPath: 'url' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function guardarFotoLocal(url, blob) {
+      const db = await openDB();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(PHOTO_STORE, 'readwrite');
+        tx.objectStore(PHOTO_STORE).put({ url, blob, ts: Date.now() });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function obtenerFotoLocal(url) {
+      try {
+        const db = await openDB();
+        return await new Promise((resolve) => {
+          const tx = db.transaction(PHOTO_STORE, 'readonly');
+          const req = tx.objectStore(PHOTO_STORE).get(url);
+          req.onsuccess = () => resolve(req.result ? req.result.blob : null);
+          req.onerror = () => resolve(null);
+        });
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function contarFotosLocales() {
+      try {
+        const db = await openDB();
+        return await new Promise((resolve) => {
+          const tx = db.transaction(PHOTO_STORE, 'readonly');
+          const req = tx.objectStore(PHOTO_STORE).count();
+          req.onsuccess = () => resolve(req.result || 0);
+          req.onerror = () => resolve(0);
+        });
+      } catch (e) {
+        return 0;
+      }
+    }
+
+    async function borrarFotosLocales() {
+      const db = await openDB();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(PHOTO_STORE, 'readwrite');
+        tx.objectStore(PHOTO_STORE).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    function generarClaveUnica(row) {
+      // Clave única para evitar duplicados aunque se suba el mismo Excel varias veces
+      const idCaso = String(row.idCaso || 'SIN_CASO').trim().toUpperCase();
+      const idSub = String(row.idSubcomponente || '').trim().toUpperCase();
+      const cont = String(row.contratoUnidad || '').trim().toUpperCase();
+      const med = String(row.serialMedidor || row.medidor || '').trim().toUpperCase();
+      const fecha = String(row.fechaDia || '').trim();
+      if (idSub) return `${idCaso}||SUB:${idSub}`;
+      return `${idCaso}||C:${cont}||M:${med}||F:${fecha}`;
+    }
+
+    async function cargarBaseLocal() {
+      try {
+        const db = await openDB();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_NAME, 'readonly');
+          const store = tx.objectStore(STORE_NAME);
+          const req = store.getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+      } catch (e) {
+        console.warn('No se pudo leer IndexedDB:', e);
+        return [];
+      }
+    }
+
+    async function guardarRegistrosEnLocal(registros) {
+      if (!registros || !registros.length) return;
+      const db = await openDB();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        registros.forEach(r => store.put(r));
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function borrarBaseLocal() {
+      const db = await openDB();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
     let ALL_ROWS = [];
     let CASOS = [];
     let SOLO_MULTI = false;
@@ -611,11 +745,35 @@
         });
       }
 
-      ALL_ROWS = parsed;
+      const mapaExistentes = new Map(ALL_ROWS.map(x => [x._uid || generarClaveUnica(x), x]));
+      let nuevosCount = 0;
+      let duplicadosCount = 0;
+      const nuevosParaGuardar = [];
+
+      parsed.forEach(row => {
+        row._uid = generarClaveUnica(row);
+        if (mapaExistentes.has(row._uid)) {
+          duplicadosCount++;
+        } else {
+          mapaExistentes.set(row._uid, row);
+          nuevosParaGuardar.push(row);
+          nuevosCount++;
+        }
+      });
+
+      if (nuevosParaGuardar.length > 0) {
+        await guardarRegistrosEnLocal(nuevosParaGuardar);
+      }
+
+      ALL_ROWS = [...mapaExistentes.values()];
       poblarFiltros();
       recalcularYRenderizar(totalFilas);
+      document.getElementById('statusBar').textContent =
+        `Carga lista: ${nuevosCount.toLocaleString('es-CO')} nuevos agregados · ${duplicadosCount.toLocaleString('es-CO')} ya existían (omitidos sin duplicar) · Total guardado: ${ALL_ROWS.length.toLocaleString('es-CO')} subcomponentes COMPLETADOS.`;
       document.getElementById('btnExport').disabled = ALL_ROWS.length === 0;
       document.getElementById('btnSync').disabled = ALL_ROWS.length === 0;
+      document.getElementById('btnCacheFotos').disabled = ALL_ROWS.length === 0;
+      document.getElementById('btnDriveZip').disabled = ALL_ROWS.length === 0;
     });
 
     function poblarFiltros() {
@@ -943,30 +1101,56 @@ ${c.observaciones}</div>` : ''}
       renderTabla();
     }
 
-    function abrirModalFotos(titulo, listaFotos) {
+    let ACTIVE_OBJECT_URLS = [];
+    async function abrirModalFotos(titulo, listaFotos) {
+      ACTIVE_OBJECT_URLS.forEach(u => URL.revokeObjectURL(u));
+      ACTIVE_OBJECT_URLS = [];
       document.getElementById('photoModalTitle').textContent = `${titulo} (${listaFotos.length} fotos)`;
       const grid = document.getElementById('photoGrid');
       if (!listaFotos.length) {
         grid.innerHTML = '<p class="meta">No hay fotos con hipervínculo para mostrar.</p>';
       } else {
-        grid.innerHTML = listaFotos.map(f => `
-          <div class="photo-card">
-            <img src="${f.url}" alt="${f.label}" loading="lazy" onclick="window.open('${f.url}','_blank')" />
-            <div class="photo-info">
-              <span>${f.label}</span>
-              <a href="${f.url}" target="_blank">Abrir ↗</a>
+        grid.innerHTML = '<p class="meta">Cargando evidencias...</p>';
+        const cards = [];
+        for (const f of listaFotos) {
+          const blob = await obtenerFotoLocal(f.url);
+          let src = f.url;
+          let badgeOffline = '';
+          if (blob) {
+            src = URL.createObjectURL(blob);
+            ACTIVE_OBJECT_URLS.push(src);
+            badgeOffline = '<span class="badge badge-green" style="font-size:10px;padding:1px 6px;">Offline</span>';
+          }
+          cards.push(`
+            <div class="photo-card">
+              <img src="${src}" alt="${f.label}" loading="lazy" onclick="window.open('${src}','_blank')" />
+              <div class="photo-info">
+                <span>${f.label} ${badgeOffline}</span>
+                <a href="${src}" target="_blank">Abrir ↗</a>
+              </div>
             </div>
-          </div>
-        `).join('');
+          `);
+        }
+        grid.innerHTML = cards.join('');
       }
       document.getElementById('photoModal').classList.add('open');
     }
 
-    function verFotosCaso(idEnc) {
+    async function verFotosCaso(idEnc) {
       const id = decodeURIComponent(idEnc);
       const c = CASOS.find(x => x.idCaso === id);
       if (!c) return;
-      abrirModalFotos(`Todas las Fotos del Caso ${id} — ${c.dirBase}`, [...c.fotosTotalMap.values()]);
+      const titulo = `Todas las Fotos del Caso ${id} — ${c.dirBase}`;
+      // Si hay internet, intentamos primero descomprimir el ZIP respaldado en Google Drive
+      if (navigator.onLine) {
+        document.getElementById('photoModalTitle').textContent = `${titulo} — Buscando respaldo ZIP en Drive...`;
+        document.getElementById('photoGrid').innerHTML = '<p class="meta">Buscando y descomprimiendo fotos...</p>';
+        document.getElementById('photoModal').classList.add('open');
+        const cargoDeDrive = await abrirFotosDesdeDriveZip(id, titulo);
+        if (cargoDeDrive) return;
+      }
+      // Si no está en Drive (o estamos offline), abre desde IndexedDB local / URL original
+      abrirModalFotos(titulo, [...c.fotosTotalMap.values()]);
     }
 
     function verFotosUnidad(idEnc, fIdx) {
@@ -1055,6 +1239,247 @@ ${c.observaciones}</div>` : ''}
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumenCasos), 'Resumen_Casos');
       XLSX.writeFile(wb, 'Resumen_Ejecucion_PQR_Casos.xlsx');
     });
+  
+    
+    
+    
+    // === RESPALDO COMPRIMIDO (ZIP) EN GOOGLE DRIVE + DESCOMPRESIÓN EN LA WEB ===
+    document.getElementById('btnDriveZip').addEventListener('click', async () => {
+      if (!CASOS.length) return;
+      if (!navigator.onLine) {
+        alert('Necesitas internet para respaldar las fotos en tu Google Drive.');
+        return;
+      }
+
+      const casosConFotos = CASOS.filter(c => c.fotosTotalMap && c.fotosTotalMap.size > 0);
+      if (!casosConFotos.length) {
+        alert('No hay casos con fotos en el filtro actual.');
+        return;
+      }
+
+      const wrap = document.getElementById('fotoProgressWrap');
+      const txt = document.getElementById('fotoProgressText');
+      const bar = document.getElementById('fotoProgressBar');
+      const btn = document.getElementById('btnDriveZip');
+
+      CANCELAR_DESCARGA_FOTOS = false;
+      wrap.style.display = 'block';
+      btn.disabled = true;
+
+      let ok = 0, yaExistian = 0, fallidos = 0;
+
+      for (let i = 0; i < casosConFotos.length; i++) {
+        if (CANCELAR_DESCARGA_FOTOS) break;
+        const c = casosConFotos[i];
+        const pct = Math.round(((i + 1) / casosConFotos.length) * 100);
+        bar.style.width = `${pct}%`;
+        txt.textContent = `Comprimiendo en Drive: caso ${c.idCaso} (${i + 1} / ${casosConFotos.length}) · Nuevos: ${ok} · Ya en Drive: ${yaExistian} · Fallos: ${fallidos}`;
+
+        const fotosArr = [...c.fotosTotalMap.values()].map(f => ({ label: f.label, url: f.url }));
+        try {
+          const res = await fetch(API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              action: 'respaldarCaso',
+              idCaso: c.idCaso,
+              fotos: fotosArr
+            })
+          });
+          const data = await res.json();
+          if (data && data.ok) {
+            if (data.yaExistia) yaExistian++;
+            else ok++;
+          } else {
+            fallidos++;
+          }
+        } catch (err) {
+          fallidos++;
+        }
+      }
+
+      btn.disabled = false;
+      txt.textContent = CANCELAR_DESCARGA_FOTOS
+        ? `Respaldo en Drive detenido. Casos comprimidos: ${ok} · Ya existían: ${yaExistian}.`
+        : `¡Respaldo Drive listo! Nuevos ZIP creados: ${ok} · Ya existían: ${yaExistian} · Fallos: ${fallidos}.`;
+    });
+
+    async function abrirFotosDesdeDriveZip(idCaso, titulo) {
+      if (typeof JSZip === 'undefined') return false;
+      try {
+        const res = await fetch(API_URL + '?action=obtenerZipCaso&idCaso=' + encodeURIComponent(idCaso));
+        const data = await res.json();
+        if (!data || !data.ok || !data.base64) return false;
+
+        const binStr = atob(data.base64);
+        const bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+
+        const zip = await JSZip.loadAsync(bytes.buffer);
+        const grid = document.getElementById('photoGrid');
+        ACTIVE_OBJECT_URLS.forEach(u => URL.revokeObjectURL(u));
+        ACTIVE_OBJECT_URLS = [];
+
+        const cards = [];
+        const entries = Object.keys(zip.files).filter(k => !zip.files[k].dir);
+        for (const name of entries) {
+          const blob = await zip.files[name].async('blob');
+          const objUrl = URL.createObjectURL(blob);
+          ACTIVE_OBJECT_URLS.push(objUrl);
+          cards.push(`
+            <div class="photo-card">
+              <img src="${objUrl}" alt="${name}" loading="lazy" onclick="window.open('${objUrl}','_blank')" />
+              <div class="photo-info">
+                <span>${name} <span class="badge badge-green" style="font-size:10px;padding:1px 6px;">Drive ZIP</span></span>
+                <a href="${objUrl}" target="_blank">Abrir ↗</a>
+              </div>
+            </div>
+          `);
+        }
+        document.getElementById('photoModalTitle').textContent = `${titulo} (${cards.length} fotos · Descomprimido desde Drive)`;
+        grid.innerHTML = cards.join('');
+        document.getElementById('photoModal').classList.add('open');
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    // === DESCARGA Y ALMACENAMIENTO OFFLINE DE FOTOS ===
+    let CANCELAR_DESCARGA_FOTOS = false;
+    document.getElementById('btnCancelFotos').addEventListener('click', () => {
+      CANCELAR_DESCARGA_FOTOS = true;
+    });
+
+    document.getElementById('btnCacheFotos').addEventListener('click', async () => {
+      if (!CASOS.length) return;
+      if (!navigator.onLine) {
+        alert('Necesitas estar en línea para descargar las fotos por primera vez.');
+        return;
+      }
+
+      const urlsSet = new Set();
+      CASOS.forEach(c => {
+        c.fotosTotalMap.forEach((_f, u) => { if (u) urlsSet.add(u); });
+      });
+      const urls = [...urlsSet];
+      if (!urls.length) {
+        alert('No hay fotos con enlace en los casos filtrados actualmente.');
+        return;
+      }
+
+      const wrap = document.getElementById('fotoProgressWrap');
+      const txt = document.getElementById('fotoProgressText');
+      const bar = document.getElementById('fotoProgressBar');
+      const btn = document.getElementById('btnCacheFotos');
+
+      CANCELAR_DESCARGA_FOTOS = false;
+      wrap.style.display = 'block';
+      btn.disabled = true;
+
+      let ok = 0, omitidas = 0, fallidas = 0;
+
+      for (let i = 0; i < urls.length; i++) {
+        if (CANCELAR_DESCARGA_FOTOS) break;
+        const url = urls[i];
+        const pct = Math.round(((i + 1) / urls.length) * 100);
+        bar.style.width = `${pct}%`;
+        txt.textContent = `Guardando fotos offline: ${i + 1} / ${urls.length} (Nuevas: ${ok}, Ya guardadas: ${omitidas}, Sin acceso CORS: ${fallidas})`;
+
+        const yaExiste = await obtenerFotoLocal(url);
+        if (yaExiste) {
+          omitidas++;
+          continue;
+        }
+
+        try {
+          const res = await fetch(url, { mode: 'cors' });
+          if (res.ok) {
+            const blob = await res.blob();
+            await guardarFotoLocal(url, blob);
+            ok++;
+          } else {
+            fallidas++;
+          }
+        } catch (err) {
+          fallidas++;
+        }
+      }
+
+      const totalLocal = await contarFotosLocales();
+      btn.disabled = false;
+      txt.textContent = CANCELAR_DESCARGA_FOTOS
+        ? `Descarga detenida. Guardadas ahora: ${ok}. Total en este dispositivo: ${totalLocal}.`
+        : `¡Listo! Guardadas ahora: ${ok} · Ya existían: ${omitidas} · Bloqueadas por servidor/CORS: ${fallidas} · Total offline en este dispositivo: ${totalLocal}.`;
+    });
+
+    // === MODO OFFLINE (Estado de red + Service Worker con caché) ===
+    function actualizarEstadoRed() {
+      const nb = document.getElementById('netBadge');
+      if (!nb) return;
+      if (navigator.onLine) {
+        nb.textContent = 'En línea';
+        nb.className = 'badge badge-green';
+      } else {
+        nb.textContent = 'Offline (Base local)';
+        nb.className = 'badge badge-multi';
+      }
+    }
+    window.addEventListener('online', () => {
+      actualizarEstadoRed();
+      verificarConexion();
+    });
+    window.addEventListener('offline', () => {
+      actualizarEstadoRed();
+      const badge = document.getElementById('apiBadge');
+      if (badge) {
+        badge.textContent = 'Modo Offline';
+        badge.className = 'badge badge-multi';
+      }
+    });
+    actualizarEstadoRed();
+
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('./sw.js').then(() => {
+        console.log('Service Worker offline registrado');
+      }).catch(err => {
+        console.warn('No se pudo registrar SW offline:', err);
+      });
+    }
+
+    // Al abrir la página, cargar automáticamente lo guardado en este navegador
+    (async function iniciarConBaseGuardada() {
+      const guardados = await cargarBaseLocal();
+      if (guardados && guardados.length > 0) {
+        ALL_ROWS = guardados;
+        poblarFiltros();
+        recalcularYRenderizar();
+        document.getElementById('statusBar').textContent =
+          `Base local cargada automáticamente: ${ALL_ROWS.length.toLocaleString('es-CO')} subcomponentes COMPLETADOS guardados.`;
+        document.getElementById('btnExport').disabled = false;
+        document.getElementById('btnSync').disabled = false;
+        document.getElementById('btnCacheFotos').disabled = false;
+        document.getElementById('btnDriveZip').disabled = false;
+      }
+    })();
+
+    document.getElementById('btnClearDB').addEventListener('click', async () => {
+      if (!ALL_ROWS.length) return;
+      if (!confirm('¿Seguro que quieres borrar toda la base de PQR guardada en este navegador? Tendrás que volver a subir el Excel.')) return;
+      await borrarBaseLocal();
+      await borrarFotosLocales();
+      ALL_ROWS = [];
+      CASOS = [];
+      EXPANDIDOS.clear();
+      poblarFiltros();
+      recalcularYRenderizar();
+      document.getElementById('statusBar').textContent = 'Base local borrada. Esperando nuevo archivo Excel...';
+      document.getElementById('btnExport').disabled = true;
+      document.getElementById('btnSync').disabled = true;
+      document.getElementById('btnCacheFotos').disabled = true;
+      document.getElementById('btnDriveZip').disabled = true;
+    });
+
   </script>
 </body>
 </html>

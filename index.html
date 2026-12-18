@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión PQR Operativa — Consulta por Caso v7</title>
+  <title>Gestión PQR Operativa — Consulta por Caso v8</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
     :root {
@@ -120,8 +120,8 @@
       border-radius: 12px;
       padding: 14px;
       display: grid;
-      grid-template-columns: 2fr 1.15fr 1fr 1fr 1fr 1.1fr auto;
-      gap: 10px;
+      grid-template-columns: 1.8fr 1.05fr 1fr 1.15fr 1fr 0.9fr 1.05fr auto;
+      gap: 8px;
       margin-bottom: 16px;
       align-items: center;
     }
@@ -317,7 +317,7 @@
       <div class="kpi">
         <div class="kpi-label">Unidades Ejecutadas (UH)</div>
         <div class="kpi-val" id="kpiUnidades">0</div>
-        <div class="kpi-sub" id="kpiMultiSub">0 pares MULTIUNIDAD</div>
+        <div class="kpi-sub" id="kpiMultiSub">0 casos marcados MULTIUNIDAD</div>
       </div>
     </div>
 
@@ -331,6 +331,7 @@
       <input type="text" id="qSearch" class="input" placeholder="Buscar por ID CASO, contrato, dirección, barrio o medidor..." />
       <input type="date" id="fDia" class="input" title="Seleccionar día en el calendario" />
       <select id="fFunc"><option value="">Todos los Gestores</option></select>
+      <select id="fMotivo"><option value="">Todos los Motivos</option></select>
       <select id="fTrabajo"><option value="">Todos los Trabajos</option></select>
       <select id="fRuta"><option value="">Todas las Rutas</option></select>
       <select id="fOrdenFecha">
@@ -591,6 +592,7 @@
         const vals = [...new Set(ALL_ROWS.map(x => x[key]).filter(Boolean))].sort();
         sel.innerHTML = `<option value="">${label}</option>` + vals.map(v => `<option value="${v}">${v}</option>`).join('');
       };
+      fill('fMotivo', 'motivo', 'Todos los Motivos');
       fill('fTrabajo', 'trabajo', 'Todos los Trabajos');
       fill('fRuta', 'ruta', 'Todas las Rutas');
       fill('fFunc', 'funcionario', 'Todos los Gestores');
@@ -599,6 +601,7 @@
     function recalcularYRenderizar(totalArchivo = null) {
       const q = document.getElementById('qSearch').value.trim().toUpperCase();
       const fDia = document.getElementById('fDia').value;
+      const fMot = document.getElementById('fMotivo').value;
       const fT = document.getElementById('fTrabajo').value;
       const fR = document.getElementById('fRuta').value;
       const fF = document.getElementById('fFunc').value;
@@ -606,6 +609,7 @@
 
       const filtradas = ALL_ROWS.filter(x => {
         if (fDia && x.fechaDia !== fDia) return false;
+        if (fMot && x.motivo !== fMot) return false;
         if (fT && x.trabajo !== fT) return false;
         if (fR && x.ruta !== fR) return false;
         if (fF && x.funcionario !== fF) return false;
@@ -616,26 +620,46 @@
         return true;
       });
 
-      const pairCount = {};
+      const contratoCountByCaso = {};
+      const medidorCountByCaso = {};
+      const normMed = v => String(v || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+
       filtradas.forEach(x => {
-        const k = `${x.idCaso}||${x.contratoUnidad}`;
-        pairCount[k] = (pairCount[k] || 0) + 1;
+        const cKey = `${x.idCaso}||${x.contratoUnidad}`;
+        if (x.contratoUnidad) {
+          contratoCountByCaso[cKey] = (contratoCountByCaso[cKey] || 0) + 1;
+        }
+        const mVal = normMed(x.serialMedidor || x.medidor);
+        if (mVal && mVal !== 'SINMEDIDOR' && mVal !== 'NA' && mVal !== '0') {
+          const mKey = `${x.idCaso}||${mVal}`;
+          medidorCountByCaso[mKey] = (medidorCountByCaso[mKey] || 0) + 1;
+        }
       });
 
       const mapaCasos = new Map();
       const prediosUnicos = new Set();
       const contratosGlobal = new Set();
-      const paresMultiGlobal = new Set();
+      const casosMultiGlobal = new Set();
 
       filtradas.forEach(x => {
-        const k = `${x.idCaso}||${x.contratoUnidad}`;
-        const rep = pairCount[k] || 1;
-        x._rep = rep;
-        x._esMulti = rep >= 2;
+        const cKey = `${x.idCaso}||${x.contratoUnidad}`;
+        const repContrato = x.contratoUnidad ? (contratoCountByCaso[cKey] || 1) : 1;
+        const mVal = normMed(x.serialMedidor || x.medidor);
+        const repMedidor = (mVal && mVal !== 'SINMEDIDOR' && mVal !== 'NA' && mVal !== '0')
+          ? (medidorCountByCaso[`${x.idCaso}||${mVal}`] || 1)
+          : 1;
+
+        x._repContrato = repContrato;
+        x._repMedidor = repMedidor;
+        x._rep = Math.max(repContrato, repMedidor);
+        x._esMulti = repContrato >= 2 || repMedidor >= 2;
+        x._motivoMulti = (repContrato >= 2 && repMedidor >= 2)
+          ? `Contrato y Medidor (x${x._rep})`
+          : (repContrato >= 2 ? `Contrato (x${repContrato})` : (repMedidor >= 2 ? `Medidor (x${repMedidor})` : ''));
 
         prediosUnicos.add(x.dirBase);
         if (x.contratoUnidad) contratosGlobal.add(x.contratoUnidad);
-        if (x._esMulti) paresMultiGlobal.add(k);
+        if (x._esMulti) casosMultiGlobal.add(x.idCaso);
 
         if (!mapaCasos.has(x.idCaso)) {
           mapaCasos.set(x.idCaso, {
@@ -665,7 +689,7 @@
         }
         const c = mapaCasos.get(x.idCaso);
         if (x.contratoUnidad) c.contratos.add(x.contratoUnidad);
-        if (x._esMulti) c.multiPairs.add(k);
+        if (x._esMulti) c.multiPairs.add(x.idSubcomponente || cKey);
         x.fotosPredio.forEach(f => {
           c.fotosPredioMap.set(f.url, f);
           c.fotosTotalMap.set(f.url, f);
@@ -691,7 +715,7 @@
       document.getElementById('kpiPredios').textContent = prediosUnicos.size.toLocaleString('es-CO');
       document.getElementById('kpiContratos').textContent = contratosGlobal.size.toLocaleString('es-CO');
       document.getElementById('kpiUnidades').textContent = filtradas.length.toLocaleString('es-CO');
-      document.getElementById('kpiMultiSub').textContent = `${paresMultiGlobal.size.toLocaleString('es-CO')} pares MULTIUNIDAD`;
+      document.getElementById('kpiMultiSub').textContent = `${casosMultiGlobal.size.toLocaleString('es-CO')} casos marcados MULTIUNIDAD`;
 
       if (totalArchivo !== null) {
         ULTIMO_RESUMEN = {
@@ -701,7 +725,7 @@
           casosUnicos: mapaCasos.size,
           contratosUnicos: contratosGlobal.size,
           unidadesUH: filtradas.length,
-          paresMultiunidad: paresMultiGlobal.size
+          paresMultiunidad: casosMultiGlobal.size
         };
       }
 
@@ -767,7 +791,7 @@
             <td>${c.contratoCaso || '-'}</td>
             <td><span class="badge badge-green">${c.contratos.size}</span></td>
             <td><strong>${c.filas.length}</strong> UH</td>
-            <td>${c.multiPairs.size > 0 ? `<span class="badge badge-multi">MULTI (${c.multiPairs.size})</span>` : '-'}</td>
+            <td>${c.multiPairs.size > 0 ? `<span class="badge badge-multi">MULTIUNIDAD</span>` : '<span class="badge badge-green">CONTRATO</span>'}</td>
             <td>
               <div>${c.ruta || '-'}</div>
               <div class="meta">${c.funcionario || '-'}</div>
@@ -819,7 +843,7 @@ ${c.observaciones}</div>` : ''}
                           <td>${f.idSubcomponente || '-'}</td>
                           <td>${f.piso || '-'} / ${f.posicion || '-'}</td>
                           <td><strong>${f.contratoUnidad}</strong></td>
-                          <td>${f._esMulti ? `<span class="badge badge-multi">MULTIUNIDAD (x${f._rep})</span>` : '<span class="badge badge-green">Individual</span>'}</td>
+                          <td>${f._esMulti ? `<span class="badge badge-multi">MULTIUNIDAD · ${f._motivoMulti}</span>` : '<span class="badge badge-green">Contrato</span>'}</td>
                           <td>${f.serialMedidor || f.medidor || '-'}</td>
                           <td>${f.actividad || '-'}${f.subactividad ? ' — ' + f.subactividad : ''}</td>
                           <td>${f.estadoUnidad || '-'}</td>
@@ -926,6 +950,7 @@ ${c.observaciones}</div>` : ''}
 
     document.getElementById('fDia').addEventListener('change', () => { actualizarBotonesFecha(); recalcularYRenderizar(); });
     document.getElementById('fOrdenFecha').addEventListener('change', () => recalcularYRenderizar());
+    document.getElementById('fMotivo').addEventListener('change', () => recalcularYRenderizar());
     document.getElementById('fTrabajo').addEventListener('change', () => recalcularYRenderizar());
     document.getElementById('fRuta').addEventListener('change', () => recalcularYRenderizar());
     document.getElementById('fFunc').addEventListener('change', () => recalcularYRenderizar());
@@ -943,8 +968,9 @@ ${c.observaciones}</div>` : ''}
         BARRIO: c.barrio,
         CONTRATO_CASO: c.contratoCaso,
         CONTRATOS_UNICOS: c.contratos.size,
+        MOTIVO: c.motivo,
         UNIDADES_UH: c.filas.length,
-        PARES_MULTIUNIDAD: c.multiPairs.size,
+        TIPO_MARCADOR: c.multiPairs.size > 0 ? 'MULTIUNIDAD' : 'CONTRATO',
         RUTA: c.ruta,
         FUNCIONARIO: c.funcionario,
         FOTOS_CASO: c.fotosTotalMap.size

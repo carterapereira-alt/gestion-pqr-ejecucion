@@ -3,21 +3,21 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión PQR Operativa — Consulta por Caso v5</title>
+  <title>Gestión PQR Operativa — Consulta por Caso v6</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
     :root {
-      --bg: #0b1220;
-      --surface: #111a2e;
-      --surface-2: #17233d;
-      --border: #243456;
-      --text: #e2e8f0;
-      --muted: #94a3b8;
-      --primary: #38bdf8;
-      --primary-dark: #0284c7;
-      --success: #22c55e;
-      --warning: #f59e0b;
-      --multi: #a855f7;
+      --bg: #f1f6f2;
+      --surface: #ffffff;
+      --surface-2: #e6f0e8;
+      --border: #c6dbc9;
+      --text: #162e1e;
+      --muted: #4b6955;
+      --primary: #1f7a4c;
+      --primary-dark: #165e3a;
+      --success: #2e8b57;
+      --warning: #d97706;
+      --multi: #6b46c1;
     }
     * { box-sizing: border-box; }
     body {
@@ -28,7 +28,8 @@
       line-height: 1.45;
     }
     header {
-      background: linear-gradient(135deg, #0f172a 0%, #172554 100%);
+      background: linear-gradient(135deg, #1b4332 0%, #2d6a4f 100%);
+      color: #f0fdf4;
       border-bottom: 1px solid var(--border);
       padding: 18px 24px;
       position: sticky;
@@ -45,7 +46,7 @@
       gap: 12px;
     }
     h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
-    .subtitle { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+    .subtitle { margin: 2px 0 0; font-size: 12.5px; color: #d8f3dc; }
     .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .btn {
       border: 1px solid var(--border);
@@ -62,12 +63,12 @@
       transition: 0.15s ease;
       text-decoration: none;
     }
-    .btn:hover { background: #213254; }
+    .btn:hover { background: #d6e7da; }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .btn-primary { background: var(--primary-dark); border-color: #0369a1; color: #fff; }
-    .btn-primary:hover { background: #0369a1; }
-    .btn-success { background: #15803d; border-color: #166534; color: #fff; }
-    .btn-success:hover { background: #166534; }
+    .btn-primary { background: #2d6a4f; border-color: #1b4332; color: #fff; }
+    .btn-primary:hover { background: #1b4332; }
+    .btn-success { background: #40916c; border-color: #2d6a4f; color: #fff; }
+    .btn-success:hover { background: #2d6a4f; }
     .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
     input[type="file"] { display: none; }
 
@@ -86,16 +87,40 @@
       padding: 16px;
     }
     .kpi-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-    .kpi-val { font-size: 28px; font-weight: 800; margin-top: 4px; color: #fff; }
+    .kpi-val { font-size: 28px; font-weight: 800; margin-top: 4px; color: #1b4332; }
     .kpi-sub { font-size: 11.5px; color: var(--primary); margin-top: 4px; }
 
+    .quick-dates {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .btn-quick {
+      padding: 7px 14px;
+      font-size: 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--primary-dark);
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+    .btn-quick:hover { background: var(--surface-2); }
+    .btn-quick.active {
+      background: var(--primary);
+      color: #ffffff;
+      border-color: var(--primary-dark);
+    }
     .filters {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 14px;
       display: grid;
-      grid-template-columns: 2fr 1fr 1fr 1fr 1fr 1fr auto;
+      grid-template-columns: 2fr 1.15fr 1fr 1fr 1fr 1.1fr auto;
       gap: 10px;
       margin-bottom: 16px;
       align-items: center;
@@ -123,8 +148,8 @@
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     thead th {
       text-align: left;
-      background: #0f172a;
-      color: var(--muted);
+      background: #e2ede4;
+      color: #1b4332;
       font-weight: 600;
       padding: 11px 12px;
       border-bottom: 1px solid var(--border);
@@ -135,7 +160,7 @@
       cursor: pointer;
       transition: background 0.12s ease;
     }
-    tbody tr.caso-row:hover { background: rgba(56, 189, 248, 0.06); }
+    tbody tr.caso-row:hover { background: rgba(45, 106, 79, 0.07); }
     tbody td { padding: 11px 12px; vertical-align: middle; }
     .caso-id { font-weight: 800; color: var(--primary); font-size: 14px; }
     .meta { font-size: 11.5px; color: var(--muted); }
@@ -148,11 +173,11 @@
       font-weight: 700;
       white-space: nowrap;
     }
-    .badge-blue { background: rgba(56,189,248,0.16); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35); }
-    .badge-green { background: rgba(34,197,94,0.16); color: #86efac; border: 1px solid rgba(34,197,94,0.35); }
-    .badge-multi { background: rgba(168,85,247,0.2); color: #e9d5ff; border: 1px solid rgba(168,85,247,0.45); }
+    .badge-blue { background: #e0f2fe; color: #075985; border: 1px solid #bae6fd; }
+    .badge-green { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .badge-multi { background: #f3e8ff; color: #6b21a8; border: 1px solid #d8b4fe; }
 
-    tr.detail-row { background: #0d1628; border-bottom: 1px solid var(--border); }
+    tr.detail-row { background: #f4f9f5; border-bottom: 1px solid var(--border); }
     .detail-box { padding: 16px 18px; }
     .case-summary-grid {
       display: grid;
@@ -174,10 +199,10 @@
       font-size: 12.5px;
       white-space: pre-wrap;
       margin-bottom: 12px;
-      color: #cbd5e1;
+      color: var(--text);
     }
     .sub-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
-    .sub-table th { background: #16223b; color: #cbd5e1; padding: 7px 9px; border: 1px solid var(--border); text-align: left; }
+    .sub-table th { background: #16223b; color: var(--text); padding: 7px 9px; border: 1px solid var(--border); text-align: left; }
     .sub-table td { padding: 7px 9px; border: 1px solid var(--border); vertical-align: top; }
 
     .empty { text-align: center; padding: 56px 20px; color: var(--muted); }
@@ -186,7 +211,7 @@
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(2, 6, 23, 0.86);
+      background: rgba(22, 46, 30, 0.72);
       display: none;
       align-items: center;
       justify-content: center;
@@ -206,7 +231,8 @@
     }
     .modal-header {
       padding: 14px 18px;
-      background: #0f172a;
+      background: #1b4332;
+      color: #f0fdf4;
       border-bottom: 1px solid var(--border);
       display: flex;
       justify-content: space-between;
@@ -231,7 +257,7 @@
       height: 155px;
       object-fit: cover;
       cursor: zoom-in;
-      background: #020617;
+      background: #e6f0e8;
     }
     .photo-card .photo-info {
       padding: 8px 10px;
@@ -295,9 +321,15 @@
       </div>
     </div>
 
+    <div class="quick-dates">
+      <button type="button" class="btn-quick" id="btnHoy">Hoy</button>
+      <button type="button" class="btn-quick" id="btnAyer">Ayer</button>
+      <button type="button" class="btn-quick active" id="btnTodosDias">Todos los días</button>
+    </div>
+
     <div class="filters">
       <input type="text" id="qSearch" class="input" placeholder="Buscar por ID CASO, contrato, dirección, barrio o medidor..." />
-      <select id="fDia"><option value="">Todos los Días</option></select>
+      <input type="date" id="fDia" class="input" title="Seleccionar día en el calendario" />
       <select id="fFunc"><option value="">Todos los Gestores</option></select>
       <select id="fTrabajo"><option value="">Todos los Trabajos</option></select>
       <select id="fRuta"><option value="">Todas las Rutas</option></select>
@@ -559,12 +591,6 @@
         const vals = [...new Set(ALL_ROWS.map(x => x[key]).filter(Boolean))].sort();
         sel.innerHTML = `<option value="">${label}</option>` + vals.map(v => `<option value="${v}">${v}</option>`).join('');
       };
-      const selDia = document.getElementById('fDia');
-      const dias = [...new Set(ALL_ROWS.map(x => x.fechaDia).filter(Boolean))].sort((a, b) => b.localeCompare(a));
-      selDia.innerHTML = `<option value="">Todos los Días</option>` + dias.map(d => {
-        const [y, m, dd] = d.split('-');
-        return `<option value="${d}">${dd}/${m}/${y}</option>`;
-      }).join('');
       fill('fTrabajo', 'trabajo', 'Todos los Trabajos');
       fill('fRuta', 'ruta', 'Todas las Rutas');
       fill('fFunc', 'funcionario', 'Todos los Gestores');
@@ -725,7 +751,7 @@
             <td><span class="caso-id">${isOpen ? '▾' : '▸'} ${c.idCaso}</span></td>
             <td style="white-space:nowrap;">${c.fechaGestion || '-'}</td>
             <td>
-              <div style="font-weight:600;color:#fff;">${c.dirBase}</div>
+              <div style="font-weight:600;color:#1b4332;">${c.dirBase}</div>
               <div class="meta">${c.barrio || '-'} · ${c.dirOrig || ''}</div>
             </td>
             <td>${c.contratoCaso || '-'}</td>
@@ -855,7 +881,40 @@ ${c.observaciones}</div>` : ''}
     }
 
     document.getElementById('qSearch').addEventListener('input', () => recalcularYRenderizar());
-    document.getElementById('fDia').addEventListener('change', () => recalcularYRenderizar());
+
+    function getFechaISOLocal(offsetDias = 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + offsetDias);
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    }
+
+    function actualizarBotonesFecha() {
+      const val = document.getElementById('fDia').value;
+      const hoy = getFechaISOLocal(0);
+      const ayer = getFechaISOLocal(-1);
+      document.getElementById('btnHoy').classList.toggle('active', val === hoy);
+      document.getElementById('btnAyer').classList.toggle('active', val === ayer);
+      document.getElementById('btnTodosDias').classList.toggle('active', !val);
+    }
+
+    document.getElementById('btnHoy').addEventListener('click', () => {
+      document.getElementById('fDia').value = getFechaISOLocal(0);
+      actualizarBotonesFecha();
+      recalcularYRenderizar();
+    });
+    document.getElementById('btnAyer').addEventListener('click', () => {
+      document.getElementById('fDia').value = getFechaISOLocal(-1);
+      actualizarBotonesFecha();
+      recalcularYRenderizar();
+    });
+    document.getElementById('btnTodosDias').addEventListener('click', () => {
+      document.getElementById('fDia').value = '';
+      actualizarBotonesFecha();
+      recalcularYRenderizar();
+    });
+
+    document.getElementById('fDia').addEventListener('change', () => { actualizarBotonesFecha(); recalcularYRenderizar(); });
     document.getElementById('fOrdenFecha').addEventListener('change', () => recalcularYRenderizar());
     document.getElementById('fTrabajo').addEventListener('change', () => recalcularYRenderizar());
     document.getElementById('fRuta').addEventListener('change', () => recalcularYRenderizar());

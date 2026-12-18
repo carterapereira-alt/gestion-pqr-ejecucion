@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión PQR Operativa — Consulta por Caso v23</title>
+  <title>Gestión PQR Operativa — Consulta por Caso v24</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <style>
@@ -1295,7 +1295,9 @@ ${c.observaciones}</div>` : ''}
       return `Piso_${piso}_Pos_${pos}`;
     }
 
+    let ULTIMO_ERROR_FOTO = '';
     async function obtenerBlobFoto(url) {
+      ULTIMO_ERROR_FOTO = '';
       // 1. Primero intenta desde IndexedDB local (funciona offline al instante)
       const localBlob = await obtenerFotoLocal(url);
       if (localBlob) return localBlob;
@@ -1307,14 +1309,23 @@ ${c.observaciones}</div>` : ''}
           const b = await res.blob();
           try { await guardarFotoLocal(url, b); } catch (_) {}
           return b;
+        } else {
+          ULTIMO_ERROR_FOTO = `Directo HTTP ${res.status}`;
         }
-      } catch (e) {}
+      } catch (e) {
+        ULTIMO_ERROR_FOTO = 'CORS/Red directo';
+      }
 
       // 3. Si el servidor bloquea CORS, usa el puente de Google Apps Script (sin bloqueo)
       if (navigator.onLine) {
         try {
           const res = await fetch(API_URL + '?action=obtenerFotoBase64&url=' + encodeURIComponent(url));
-          const data = await res.json();
+          const text = await res.text();
+          let data = null;
+          try { data = JSON.parse(text); } catch (_) {
+            ULTIMO_ERROR_FOTO = 'Apps Script no devolvió JSON (revisa permisos o nueva versión)';
+            return null;
+          }
           if (data && data.ok && data.base64) {
             const binStr = atob(data.base64);
             const bytes = new Uint8Array(binStr.length);
@@ -1322,8 +1333,14 @@ ${c.observaciones}</div>` : ''}
             const b = new Blob([bytes], { type: data.mime || 'image/jpeg' });
             try { await guardarFotoLocal(url, b); } catch (_) {}
             return b;
+          } else {
+            ULTIMO_ERROR_FOTO = `Apps Script: ${(data && data.error) ? data.error : 'Sin datos'}`;
           }
-        } catch (e) {}
+        } catch (e) {
+          ULTIMO_ERROR_FOTO = 'Error de red hacia Apps Script: ' + (e.message || e);
+        }
+      } else {
+        ULTIMO_ERROR_FOTO = 'Sin conexión a internet';
       }
       return null;
     }
@@ -1410,8 +1427,8 @@ ${c.observaciones}</div>` : ''}
       }
 
       txt.textContent = ok > 0
-        ? `¡Listo! Guardadas ${ok} fotos en la carpeta "${folderName}"${fail ? ` (${fail} no disponibles)` : ''}.`
-        : `No se pudieron descargar las fotos de ${folderName} (posible bloqueo CORS o sin conexión).`;
+        ? `¡Listo! Guardadas ${ok} fotos en la carpeta "${folderName}"${fail ? ` (${fail} no disponibles · Último error: ${ULTIMO_ERROR_FOTO})` : ''}.`
+        : `No se pudieron descargar las fotos de ${folderName}. Motivo: ${ULTIMO_ERROR_FOTO || 'Desconocido'}.`;
     }
 
     async function descargarCasoACarpeta(idEnc) {
@@ -1507,8 +1524,8 @@ ${c.observaciones}</div>` : ''}
       }
 
       txt.textContent = ok > 0
-        ? `¡Listo! Guardadas ${ok} fotos en la carpeta "${caseName}" con subcarpetas por piso y posición${fail ? ` (${fail} no disponibles)` : ''}.`
-        : `No se pudieron descargar fotos del caso ${id} (posible bloqueo CORS o sin conexión).`;
+        ? `¡Listo! Guardadas ${ok} fotos en la carpeta "${caseName}" con subcarpetas por piso y posición${fail ? ` (${fail} no disponibles · Último error: ${ULTIMO_ERROR_FOTO})` : ''}.`
+        : `No se pudieron descargar fotos del caso ${id}. Motivo: ${ULTIMO_ERROR_FOTO || 'Desconocido'}.`;
     }
 
     // === RESPALDO COMPRIMIDO (ZIP) EN GOOGLE DRIVE + DESCOMPRESIÓN EN LA WEB ===

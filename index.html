@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión PQR Operativa — Consulta por Caso v8</title>
+  <title>Gestión PQR Operativa — Consulta por Caso v10</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
     :root {
@@ -120,7 +120,7 @@
       border-radius: 12px;
       padding: 14px;
       display: grid;
-      grid-template-columns: 1.8fr 1.05fr 1fr 1.15fr 1fr 0.9fr 1.05fr auto;
+      grid-template-columns: 1.9fr 1fr 1.15fr 1fr 0.95fr 1.1fr auto;
       gap: 8px;
       margin-bottom: 16px;
       align-items: center;
@@ -325,18 +325,21 @@
       <button type="button" class="btn-quick" id="btnHoy">Hoy</button>
       <button type="button" class="btn-quick" id="btnAyer">Ayer</button>
       <button type="button" class="btn-quick active" id="btnTodosDias">Todos los días</button>
+      <span class="meta" style="margin-left:8px;font-weight:600;">Rango de fechas:</span>
+      <input type="date" id="fDia" class="input" style="width:auto;padding:6px 10px;" title="Fecha inicial (Desde)" />
+      <span class="meta">a</span>
+      <input type="date" id="fDiaHasta" class="input" style="width:auto;padding:6px 10px;" title="Fecha final (Hasta)" />
     </div>
 
     <div class="filters">
       <input type="text" id="qSearch" class="input" placeholder="Buscar por ID CASO, contrato, dirección, barrio o medidor..." />
-      <input type="date" id="fDia" class="input" title="Seleccionar día en el calendario" />
       <select id="fFunc"><option value="">Todos los Gestores</option></select>
       <select id="fMotivo"><option value="">Todos los Motivos</option></select>
       <select id="fTrabajo"><option value="">Todos los Trabajos</option></select>
       <select id="fRuta"><option value="">Todas las Rutas</option></select>
       <select id="fOrdenFecha">
-        <option value="desc">Fecha: Reciente → Antigua</option>
-        <option value="asc">Fecha: Antigua → Reciente</option>
+        <option value="asc" selected>Orden ejecución: Antigua → Reciente</option>
+        <option value="desc">Orden ejecución: Reciente → Antigua</option>
       </select>
       <button class="btn" id="btnSoloMulti">Solo Multiunidades</button>
     </div>
@@ -352,6 +355,7 @@
           <tr>
             <th>ID Caso</th>
             <th>Fecha Ejecución</th>
+            <th>Tiempo entre Casos</th>
             <th>Dirección / Barrio</th>
             <th>Contrato Caso</th>
             <th>Contratos</th>
@@ -363,7 +367,7 @@
         </thead>
         <tbody id="tbodyCasos">
           <tr>
-            <td colspan="9" class="empty">
+            <td colspan="10" class="empty">
               <h3>Aún no has cargado un archivo Excel</h3>
               <p>Haz clic en <strong>Subir Excel (.xlsx)</strong> y selecciona tu archivo <em>Informe Consolidado PQR y Unidades</em>.</p>
             </td>
@@ -475,6 +479,18 @@
       return { texto, dia: '', ts: Number.isNaN(fallback) ? 0 : fallback };
     }
 
+
+
+    function formatearDuracion(ms) {
+      if (!ms || ms < 0) return '0 min';
+      const totalMin = Math.round(ms / 60000);
+      if (totalMin < 1) return '< 1 min';
+      const horas = Math.floor(totalMin / 60);
+      const mins = totalMin % 60;
+      if (horas === 0) return `${mins} min`;
+      if (mins === 0) return `${horas} h`;
+      return `${horas} h ${mins} min`;
+    }
 
     let ALL_ROWS = [];
     let CASOS = [];
@@ -601,6 +617,7 @@
     function recalcularYRenderizar(totalArchivo = null) {
       const q = document.getElementById('qSearch').value.trim().toUpperCase();
       const fDia = document.getElementById('fDia').value;
+      const fDiaHasta = document.getElementById('fDiaHasta').value;
       const fMot = document.getElementById('fMotivo').value;
       const fT = document.getElementById('fTrabajo').value;
       const fR = document.getElementById('fRuta').value;
@@ -608,7 +625,15 @@
       const fOrden = document.getElementById('fOrdenFecha').value;
 
       const filtradas = ALL_ROWS.filter(x => {
-        if (fDia && x.fechaDia !== fDia) return false;
+        if (fDia && fDiaHasta) {
+          const minD = fDia <= fDiaHasta ? fDia : fDiaHasta;
+          const maxD = fDia <= fDiaHasta ? fDiaHasta : fDia;
+          if (!x.fechaDia || x.fechaDia < minD || x.fechaDia > maxD) return false;
+        } else if (fDia) {
+          if (x.fechaDia !== fDia) return false;
+        } else if (fDiaHasta) {
+          if (!x.fechaDia || x.fechaDia > fDiaHasta) return false;
+        }
         if (fMot && x.motivo !== fMot) return false;
         if (fT && x.trabajo !== fT) return false;
         if (fR && x.ruta !== fR) return false;
@@ -705,11 +730,27 @@
 
       CASOS = [...mapaCasos.values()];
       if (SOLO_MULTI) CASOS = CASOS.filter(c => c.multiPairs.size > 0);
-      CASOS.sort((a, b) => {
-        const ta = a.fechaTs || 0;
-        const tb = b.fechaTs || 0;
-        return fOrden === 'asc' ? (ta - tb) : (tb - ta);
-      });
+      // Primero ordenamos cronológicamente para calcular el tiempo consecutivo de caso a caso
+      CASOS.sort((a, b) => (a.fechaTs || 0) - (b.fechaTs || 0));
+      for (let i = 0; i < CASOS.length; i++) {
+        const curr = CASOS[i];
+        const prev = i > 0 ? CASOS[i - 1] : null;
+        if (!prev || !curr.fechaTs || !prev.fechaTs) {
+          curr.tiempoDesdeAnterior = 'Inicio';
+          curr.tiempoMs = null;
+        } else if (curr.fechaDia && prev.fechaDia && curr.fechaDia !== prev.fechaDia) {
+          curr.tiempoDesdeAnterior = 'Inicio del día';
+          curr.tiempoMs = null;
+        } else {
+          const diff = curr.fechaTs - prev.fechaTs;
+          curr.tiempoMs = diff;
+          curr.tiempoDesdeAnterior = formatearDuracion(diff);
+        }
+      }
+      // Si el usuario eligió Reciente -> Antigua, invertimos el orden visual manteniendo el cálculo consecutivo
+      if (fOrden === 'desc') {
+        CASOS.reverse();
+      }
 
       document.getElementById('kpiCasos').textContent = CASOS.length.toLocaleString('es-CO');
       document.getElementById('kpiPredios').textContent = prediosUnicos.size.toLocaleString('es-CO');
@@ -769,7 +810,7 @@
     function renderTabla() {
       const tbody = document.getElementById('tbodyCasos');
       if (CASOS.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="9" class="empty">No hay casos que coincidan con la búsqueda o filtros.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="10" class="empty">No hay casos que coincidan con la búsqueda o filtros.</td></tr>`;
         return;
       }
 
@@ -784,6 +825,11 @@
           <tr class="caso-row" onclick="toggleCaso('${encodeURIComponent(c.idCaso)}')">
             <td><span class="caso-id">${isOpen ? '▾' : '▸'} ${c.idCaso}</span></td>
             <td style="white-space:nowrap;">${c.fechaGestion || '-'}</td>
+            <td style="white-space:nowrap;">
+              ${c.tiempoMs === null
+                ? `<span class="meta">${c.tiempoDesdeAnterior}</span>`
+                : `<span class="badge ${c.tiempoMs > 3600000 ? 'badge-multi' : 'badge-blue'}">${c.tiempoDesdeAnterior}</span>`}
+            </td>
             <td>
               <div style="font-weight:600;color:#1b4332;">${c.dirBase}</div>
               <div class="meta">${c.barrio || '-'} · ${c.dirOrig || ''}</div>
@@ -808,7 +854,7 @@
             : '';
           html += `
             <tr class="detail-row">
-              <td colspan="9">
+              <td colspan="10">
                 <div class="detail-box">
                   <div class="case-summary-grid">
                     <div class="case-summary-item"><strong>Motivo</strong>${c.motivo || '-'}</div>
@@ -864,7 +910,7 @@ ${c.observaciones}</div>` : ''}
       });
 
       if (CASOS.length > maxRender) {
-        html += `<tr><td colspan="9" class="meta" style="text-align:center;padding:12px;">Mostrando los primeros ${maxRender} de ${CASOS.length} casos. Usa el buscador o filtros para acotar.</td></tr>`;
+        html += `<tr><td colspan="10" class="meta" style="text-align:center;padding:12px;">Mostrando los primeros ${maxRender} de ${CASOS.length} casos. Usa el buscador o filtros para acotar.</td></tr>`;
       }
       tbody.innerHTML = html;
     }
@@ -924,31 +970,38 @@ ${c.observaciones}</div>` : ''}
     }
 
     function actualizarBotonesFecha() {
-      const val = document.getElementById('fDia').value;
+      const d1 = document.getElementById('fDia').value;
+      const d2 = document.getElementById('fDiaHasta').value;
       const hoy = getFechaISOLocal(0);
       const ayer = getFechaISOLocal(-1);
-      document.getElementById('btnHoy').classList.toggle('active', val === hoy);
-      document.getElementById('btnAyer').classList.toggle('active', val === ayer);
-      document.getElementById('btnTodosDias').classList.toggle('active', !val);
+      document.getElementById('btnHoy').classList.toggle('active', d1 === hoy && (!d2 || d2 === hoy));
+      document.getElementById('btnAyer').classList.toggle('active', d1 === ayer && (!d2 || d2 === ayer));
+      document.getElementById('btnTodosDias').classList.toggle('active', !d1 && !d2);
     }
 
     document.getElementById('btnHoy').addEventListener('click', () => {
-      document.getElementById('fDia').value = getFechaISOLocal(0);
+      const hoy = getFechaISOLocal(0);
+      document.getElementById('fDia').value = hoy;
+      document.getElementById('fDiaHasta').value = hoy;
       actualizarBotonesFecha();
       recalcularYRenderizar();
     });
     document.getElementById('btnAyer').addEventListener('click', () => {
-      document.getElementById('fDia').value = getFechaISOLocal(-1);
+      const ayer = getFechaISOLocal(-1);
+      document.getElementById('fDia').value = ayer;
+      document.getElementById('fDiaHasta').value = ayer;
       actualizarBotonesFecha();
       recalcularYRenderizar();
     });
     document.getElementById('btnTodosDias').addEventListener('click', () => {
       document.getElementById('fDia').value = '';
+      document.getElementById('fDiaHasta').value = '';
       actualizarBotonesFecha();
       recalcularYRenderizar();
     });
 
     document.getElementById('fDia').addEventListener('change', () => { actualizarBotonesFecha(); recalcularYRenderizar(); });
+    document.getElementById('fDiaHasta').addEventListener('change', () => { actualizarBotonesFecha(); recalcularYRenderizar(); });
     document.getElementById('fOrdenFecha').addEventListener('change', () => recalcularYRenderizar());
     document.getElementById('fMotivo').addEventListener('change', () => recalcularYRenderizar());
     document.getElementById('fTrabajo').addEventListener('change', () => recalcularYRenderizar());
@@ -964,6 +1017,7 @@ ${c.observaciones}</div>` : ''}
       const resumenCasos = CASOS.map(c => ({
         ID_CASO: c.idCaso,
         FECHA_EJECUCION: c.fechaGestion,
+        TIEMPO_DESDE_ANTERIOR: c.tiempoDesdeAnterior,
         DIRECCION_BASE: c.dirBase,
         BARRIO: c.barrio,
         CONTRATO_CASO: c.contratoCaso,

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión PQR Operativa — Consulta por Caso v26</title>
+  <title>Gestión PQR Operativa — Consulta por Caso v27</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <style>
@@ -1084,7 +1084,7 @@ ${c.observaciones}</div>` : ''}
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;">
                     <strong>Subcomponentes / Unidades del Caso (${c.filas.length})</strong>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                      <button class="btn btn-sm btn-success" onclick="descargarCasoACarpeta('${encodeURIComponent(c.idCaso)}')">Descargar Caso a Carpeta</button>
+                      <button class="btn btn-sm btn-success" onclick="descargarCasoACarpeta('${encodeURIComponent(c.idCaso)}')">Descargar Caso (.bat PC)</button>
                       ${mapsBtn}
                     </div>
                   </div>
@@ -1115,7 +1115,7 @@ ${c.observaciones}</div>` : ''}
                             ${f.fotosUnidad.length > 0
                               ? `<div style="display:flex;gap:4px;flex-wrap:wrap;">
                                    <button class="btn btn-sm" onclick="verFotosUnidad('${encodeURIComponent(c.idCaso)}', ${fIdx})">Ver (${f.fotosUnidad.length})</button>
-                                   <button class="btn btn-sm btn-primary" title="Guardar fotos de este subcomponente en una carpeta del PC" onclick="descargarSubcomponenteACarpeta('${encodeURIComponent(c.idCaso)}', ${fIdx})">↓ Carpeta</button>
+                                   <button class="btn btn-sm btn-primary" title="Descargar script .bat para bajar las fotos de este subcomponente directo en tu PC" onclick="descargarSubcomponenteACarpeta('${encodeURIComponent(c.idCaso)}', ${fIdx})">↓ Bajar</button>
                                  </div>`
                               : '<span class="meta">-</span>'}
                           </td>
@@ -1397,6 +1397,37 @@ ${c.observaciones}</div>` : ''}
       }, 2000);
     }
 
+    function escapeBatUrl(url) {
+      // En archivos .bat, el carácter % debe duplicarse (%%) para que cmd no lo interprete como variable
+      return String(url || '').trim().replace(/ /g, '%20').replace(/%/g, '%%');
+    }
+
+    function generarYDescargarBat(lines, batFileName) {
+      const batContent = [
+        '@echo off',
+        'chcp 65001 >nul',
+        'echo Iniciando descarga directa de fotos...',
+        'echo.',
+        ...lines,
+        'echo.',
+        'echo ============================================',
+        'echo   Descarga finalizada. Revisa la carpeta.',
+        'echo ============================================',
+        'pause'
+      ].join('\r\n');
+      const blob = new Blob([batContent], { type: 'application/x-bat;charset=utf-8' });
+      dispararDescargaDirecta(blob, batFileName);
+    }
+
+    function mostrarAvisoBat(mensaje) {
+      const wrap = document.getElementById('fotoProgressWrap');
+      const txt = document.getElementById('fotoProgressText');
+      const bar = document.getElementById('fotoProgressBar');
+      wrap.style.display = 'block';
+      bar.style.width = '100%';
+      txt.textContent = mensaje;
+    }
+
     async function descargarSubcomponenteACarpeta(idEnc, fIdx) {
       const id = decodeURIComponent(idEnc);
       const c = CASOS.find(x => x.idCaso === id);
@@ -1411,49 +1442,20 @@ ${c.observaciones}</div>` : ''}
       const subName = nombreSubcomponentePisoPos(f, fIdx);
       const folderName = `${caseName}_${subName}`;
 
-      const wrap = document.getElementById('fotoProgressWrap');
-      const txt = document.getElementById('fotoProgressText');
-      const bar = document.getElementById('fotoProgressBar');
-
-      let targetDir = null;
-      const soportaCarpetas = typeof window.showDirectoryPicker === 'function';
-      if (soportaCarpetas) {
-        try {
-          const baseHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
-          targetDir = await baseHandle.getDirectoryHandle(folderName, { create: true });
-        } catch (err) {
-          if (err && err.name === 'AbortError') return; // Usuario canceló el selector
-        }
-      }
-
-      wrap.style.display = 'block';
-      let ok = 0, fail = 0;
+      const lines = [`if not exist "%~dp0${folderName}" mkdir "%~dp0${folderName}"`];
       const used = {};
-
-      for (let i = 0; i < f.fotosUnidad.length; i++) {
-        const item = f.fotosUnidad[i];
-        bar.style.width = `${Math.round(((i + 1) / f.fotosUnidad.length) * 100)}%`;
-        txt.textContent = `Guardando en ${folderName}: foto ${i + 1} / ${f.fotosUnidad.length}...`;
-
-        const blob = await obtenerBlobFoto(item.url);
-        if (!blob) { fail++; continue; }
-
+      f.fotosUnidad.forEach((item, i) => {
         let base = limpiarNombreArchivo(item.label || `foto_${i + 1}`);
         used[base] = (used[base] || 0) + 1;
         if (used[base] > 1) base = `${base}_${used[base]}`;
-        const fileName = `${base}${extensionPorMime(blob)}`;
+        const urlBat = escapeBatUrl(item.url);
+        lines.push(`echo [${i + 1}/${f.fotosUnidad.length}] Descargando ${base}.jpg...`);
+        lines.push(`curl.exe -s -L -o "%~dp0${folderName}\\${base}.jpg" "${urlBat}"`);
+      });
 
-        if (targetDir) {
-          await escribirArchivoEnCarpeta(targetDir, fileName, blob);
-        } else {
-          dispararDescargaDirecta(blob, `${folderName}_${fileName}`);
-        }
-        ok++;
-      }
-
-      txt.textContent = ok > 0
-        ? `¡Listo! Guardadas ${ok} fotos en la carpeta "${folderName}"${fail ? ` (${fail} no disponibles · Último error: ${ULTIMO_ERROR_FOTO})` : ''}.`
-        : `No se pudieron descargar las fotos de ${folderName}. Motivo: ${ULTIMO_ERROR_FOTO || 'Desconocido'}.`;
+      const batName = `Descargar_${folderName}.bat`;
+      generarYDescargarBat(lines, batName);
+      mostrarAvisoBat(`¡Listo! Se descargó "${batName}". Dale doble clic para crear la carpeta "${folderName}" y bajar las ${f.fotosUnidad.length} fotos en segundos.`);
     }
 
     async function descargarCasoACarpeta(idEnc) {
@@ -1470,90 +1472,45 @@ ${c.observaciones}</div>` : ''}
         return;
       }
 
-      const wrap = document.getElementById('fotoProgressWrap');
-      const txt = document.getElementById('fotoProgressText');
-      const bar = document.getElementById('fotoProgressBar');
+      const lines = [`if not exist "%~dp0${caseName}" mkdir "%~dp0${caseName}"`];
+      let n = 0;
 
-      let caseDir = null;
-      const soportaCarpetas = typeof window.showDirectoryPicker === 'function';
-      if (soportaCarpetas) {
-        try {
-          const baseHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
-          caseDir = await baseHandle.getDirectoryHandle(caseName, { create: true });
-        } catch (err) {
-          if (err && err.name === 'AbortError') return;
-        }
-      }
-
-      wrap.style.display = 'block';
-      CANCELAR_DESCARGA_FOTOS = false;
-      let procesadas = 0, ok = 0, fail = 0;
-
-      // 1. Fotos generales del predio en subcarpeta 00_Fotos_Predio
       if (fotosPredio.length > 0) {
-        const predioDir = caseDir ? await caseDir.getDirectoryHandle('00_Fotos_Predio', { create: true }) : null;
+        lines.push(`if not exist "%~dp0${caseName}\\00_Fotos_Predio" mkdir "%~dp0${caseName}\\00_Fotos_Predio"`);
         const usedP = {};
-        for (let i = 0; i < fotosPredio.length; i++) {
-          if (CANCELAR_DESCARGA_FOTOS) break;
-          procesadas++;
-          bar.style.width = `${Math.round((procesadas / totalFotos) * 100)}%`;
-          txt.textContent = `Caso ${id} — Guardando predio: ${procesadas} / ${totalFotos}...`;
-
-          const blob = await obtenerBlobFoto(fotosPredio[i].url);
-          if (!blob) { fail++; continue; }
-
-          let base = limpiarNombreArchivo(fotosPredio[i].label || `predio_${i + 1}`);
+        fotosPredio.forEach((item, i) => {
+          n++;
+          let base = limpiarNombreArchivo(item.label || `predio_${i + 1}`);
           usedP[base] = (usedP[base] || 0) + 1;
           if (usedP[base] > 1) base = `${base}_${usedP[base]}`;
-          const fileName = `${base}${extensionPorMime(blob)}`;
-
-          if (predioDir) {
-            await escribirArchivoEnCarpeta(predioDir, fileName, blob);
-          } else {
-            dispararDescargaDirecta(blob, `${caseName}_Predio_${fileName}`);
-          }
-          ok++;
-        }
+          const urlBat = escapeBatUrl(item.url);
+          lines.push(`echo [${n}/${totalFotos}] Predio - ${base}.jpg...`);
+          lines.push(`curl.exe -s -L -o "%~dp0${caseName}\\00_Fotos_Predio\\${base}.jpg" "${urlBat}"`);
+        });
       }
 
-      // 2. Subcarpetas por subcomponente: Piso_<piso>_Pos_<posicion>
-      for (let fIdx = 0; fIdx < c.filas.length; fIdx++) {
-        if (CANCELAR_DESCARGA_FOTOS) break;
-        const f = c.filas[fIdx];
-        if (!f.fotosUnidad || !f.fotosUnidad.length) continue;
-
+      c.filas.forEach((f, fIdx) => {
+        if (!f.fotosUnidad || !f.fotosUnidad.length) return;
         const subName = nombreSubcomponentePisoPos(f, fIdx);
-        const subDir = caseDir ? await caseDir.getDirectoryHandle(subName, { create: true }) : null;
+        lines.push(`if not exist "%~dp0${caseName}\\${subName}" mkdir "%~dp0${caseName}\\${subName}"`);
         const usedU = {};
-        for (let i = 0; i < f.fotosUnidad.length; i++) {
-          if (CANCELAR_DESCARGA_FOTOS) break;
-          procesadas++;
-          bar.style.width = `${Math.round((procesadas / totalFotos) * 100)}%`;
-          txt.textContent = `Caso ${id} — Guardando ${subName}: ${procesadas} / ${totalFotos}...`;
-
-          const blob = await obtenerBlobFoto(f.fotosUnidad[i].url);
-          if (!blob) { fail++; continue; }
-
-          let base = limpiarNombreArchivo(f.fotosUnidad[i].label || `unidad_${i + 1}`);
+        f.fotosUnidad.forEach((item, i) => {
+          n++;
+          let base = limpiarNombreArchivo(item.label || `unidad_${i + 1}`);
           usedU[base] = (usedU[base] || 0) + 1;
           if (usedU[base] > 1) base = `${base}_${usedU[base]}`;
-          const fileName = `${base}${extensionPorMime(blob)}`;
+          const urlBat = escapeBatUrl(item.url);
+          lines.push(`echo [${n}/${totalFotos}] ${subName} - ${base}.jpg...`);
+          lines.push(`curl.exe -s -L -o "%~dp0${caseName}\\${subName}\\${base}.jpg" "${urlBat}"`);
+        });
+      });
 
-          if (subDir) {
-            await escribirArchivoEnCarpeta(subDir, fileName, blob);
-          } else {
-            dispararDescargaDirecta(blob, `${caseName}_${subName}_${fileName}`);
-          }
-          ok++;
-        }
-      }
-
-      txt.textContent = ok > 0
-        ? `¡Listo! Guardadas ${ok} fotos en la carpeta "${caseName}" con subcarpetas por piso y posición${fail ? ` (${fail} no disponibles · Último error: ${ULTIMO_ERROR_FOTO})` : ''}.`
-        : `No se pudieron descargar fotos del caso ${id}. Motivo: ${ULTIMO_ERROR_FOTO || 'Desconocido'}.`;
+      const batName = `Descargar_Caso_${caseName}.bat`;
+      generarYDescargarBat(lines, batName);
+      mostrarAvisoBat(`¡Listo! Se descargó "${batName}". Dale doble clic para crear la carpeta "${caseName}" con sus subcarpetas y bajar las ${totalFotos} fotos.`);
     }
 
-    // === RESPALDO COMPRIMIDO (ZIP) EN GOOGLE DRIVE + DESCOMPRESIÓN EN LA WEB ===
+        // === RESPALDO COMPRIMIDO (ZIP) EN GOOGLE DRIVE + DESCOMPRESIÓN EN LA WEB ===
     document.getElementById('btnDriveZip').addEventListener('click', async () => {
       if (!CASOS.length) return;
       if (!navigator.onLine) {

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión PQR Operativa — Consulta por Caso v3</title>
+  <title>Gestión PQR Operativa — Consulta por Caso v4</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
     :root {
@@ -390,6 +390,27 @@
 
     function buscarContratosEsquineros() { return []; }
 
+    function formatearFechaExcel(val) {
+      if (val === null || val === undefined || val === '') return '-';
+      const s = String(val).trim();
+      if (!s) return '-';
+      // Si ya viene como texto de fecha (ej. 2026-10-03 12:59:09 o 03/10/2026 ...)
+      if (/[\/-]/.test(s)) return s;
+      // Si es número serial de Excel (ej. 46298.541076)
+      const num = Number(s);
+      if (!Number.isNaN(num) && num > 25000 && num < 80000) {
+        const utcDays = Math.floor(num - 25569);
+        const utcMs = utcDays * 86400 * 1000;
+        const frac = num - Math.floor(num);
+        const totalSeconds = Math.round(frac * 86400);
+        const d = new Date(utcMs + totalSeconds * 1000);
+        const pad = n => String(n).padStart(2, '0');
+        return `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+      }
+      return s;
+    }
+
+
     let ALL_ROWS = [];
     let CASOS = [];
     let SOLO_MULTI = false;
@@ -405,7 +426,7 @@
       document.getElementById('syncStatus').textContent = '';
 
       const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: 'array', cellStyles: true });
+      const wb = XLSX.read(buf, { type: 'array', cellStyles: true, cellNF: true, cellText: true });
       const ws = wb.Sheets[wb.SheetNames[0]];
       const range = XLSX.utils.decode_range(ws['!ref']);
 
@@ -426,6 +447,15 @@
         if (c < 0) return '';
         const cell = ws[XLSX.utils.encode_cell({ r, c })];
         return cell ? String(cell.v ?? '').trim() : '';
+      };
+
+      const getValFormatted = (r, colName) => {
+        const c = headers.indexOf(colName);
+        if (c < 0) return '';
+        const cell = ws[XLSX.utils.encode_cell({ r, c })];
+        if (!cell) return '';
+        if (cell.w && String(cell.w).trim()) return String(cell.w).trim();
+        return String(cell.v ?? '').trim();
       };
 
       const getLink = (r, colName) => {
@@ -465,7 +495,7 @@
           descripcionMotivo: getVal(r, 'DESCRIPCIÓN MOTIVO') || getVal(r, 'DESCRIPCION MOTIVO'),
           resultado: getVal(r, 'RESULTADO DETALLE'),
           observaciones: getVal(r, 'OBSERVACIONES'),
-          fechaGestion: getVal(r, 'FECHA Y HORA GESTION'),
+          fechaGestion: formatearFechaExcel(getValFormatted(r, 'FECHA Y HORA GESTION')),
           medidor: getVal(r, 'MEDIDOR'),
           serialMedidor: getVal(r, 'SERIAL MEDIDOR'),
           estadoUnidad: getVal(r, 'ESTADO UNIDAD'),
